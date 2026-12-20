@@ -161,7 +161,7 @@
   function capo(id) { return MIEI.concat(ESEMPI).filter(function (c) { return c.id === id; })[0]; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (x) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[x]; }); }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
-  var STATO = { pagina: "oggi", cat: "", occ: "lavoro", stile: "classico", proposta: 0, valigia: null };
+  var STATO = { pagina: "oggi", cat: "", occ: "lavoro", stile: "classico", proposta: 0, valigia: null, sez: "crea" };
 
   /* ---------- il "motore" degli outfit: regole di stile (niente AI a pagamento) ---------- */
   function elenco(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " e " + a[a.length - 1]; }
@@ -260,7 +260,7 @@
         '<div style="font-size:34px" aria-hidden="true">' + METEO.icona + '</div><div class="gradi">' + METEO.gradi + '°</div>' +
         '<div style="flex:1"><b>' + esc(METEO.citta) + ' <span class="muted small" style="font-weight:600">· cambia</span></b><div class="muted small">' + esc(consiglioMeteo()) + "</div></div></button>" +
         (lookDiOggi() ? '<section class="card stack"><div><p class="eyebrow">Il tuo look di oggi</p><h2>' + (lookDiOggi().foto ? "Come ti sei vestita" : "L'outfit che hai scelto") + "</h2></div>" +
-          look(lookDiOggi().capi, true) + '<p class="muted small" style="margin:0">Me lo ricordo: lo trovi nel diario dei look, nella pagina Outfit.</p>' +
+          look(lookDiOggi().capi, true) + '<p class="muted small" style="margin:0">Me lo ricordo: lo trovi in Outfit → 📔 Diario.</p>' +
           '<button class="btn light full" data-az="look-foto">📸 Rifai la foto del look</button></section>'
         : o ? '<section class="card stack"><div class="row between"><div><p class="eyebrow">Outfit del giorno</p><h2>' + (o.allargato ? "Con quello che hai" : "Lavoro, classico") + "</h2></div></div>" +
           look(o.capi, true) +
@@ -271,7 +271,8 @@
           '<button class="btn full" data-az="aggiungi">Aggiungi un capo</button><button class="btn light full" data-az="look-foto">📸 Fotografa come sei vestita</button></section>') +
         '<button class="card row" data-pag="profilo" style="gap:14px;width:100%;text-align:left"><div class="swatches mini" aria-hidden="true">' + PALETTE.colori.slice(0, 3).map(function (p) { return '<div class="sw" style="background:' + p[0] + ';width:30px;height:30px"></div>'; }).join("") +
         "</div><div>" + (PROFILO.armocromia ? "<b>La tua palette: " + PALETTE.nome + '</b><div class="muted small">I tuoi colori e la tua silhouette</div>'
-          : '<b>Scopri la tua palette</b><div class="muted small">Un selfie e ti diciamo i colori che ti valorizzano</div>') + "</div></button></div>";
+          : '<b>Scopri la tua palette</b><div class="muted small">Un selfie e ti diciamo i colori che ti valorizzano</div>') + "</div></button>" +
+        '<button class="card row" data-sez="valigia" style="gap:14px;width:100%;text-align:left"><div style="font-size:30px" aria-hidden="true">🧳</div><div><b>Parti? Prepara la valigia</b><div class="muted small">Un outfit per ogni giorno, con il meteo del posto</div></div></button></div>';
     },
     armadio: function () {
       var capi = armadio().filter(function (c) { return !STATO.cat || c.cat === STATO.cat; });
@@ -288,8 +289,18 @@
         }).join("") + "</div>" : '<p class="muted" style="margin-top:20px">Nessun capo in questa categoria.</p>');
     },
     outfit: function () {
+      var sez = STATO.sez;
+      var tab = function (k, t) { return '<button data-sez="' + k + '" aria-pressed="' + (sez === k) + '">' + t + "</button>"; };
+      var testa = '<header class="top"><div><p class="eyebrow">Outfit</p><h1>' + ({ crea: "Per quale occasione?", valigia: "Prepara la valigia", diario: "Cosa hai indossato" })[sez] + "</h1></div></header>" +
+        '<div class="seg" role="group" aria-label="Sezioni degli outfit">' + tab("crea", "✨ Crea") + tab("valigia", "🧳 Valigia") + tab("diario", "📔 Diario") + "</div>";
+      if (sez === "valigia") return testa + '<div class="stack">' +
+        '<section class="card stack"><p class="muted small" style="margin:0">Scrivi dove vai e per quanti giorni: guardo il meteo vero di quei giorni e ti preparo un outfit per ogni giorno con i tuoi capi.</p>' +
+        '<label class="field">Dove vai<input id="dove" value="Parigi"></label><label class="field">Quanti giorni<select id="giorni">' +
+        [2, 3, 4, 5, 7].map(function (n) { return "<option" + (n === 3 ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select></label>" +
+        '<button class="btn full" data-az="valigia">Prepara la valigia</button><div id="valigia"></div></section></div>';
+      if (sez === "diario") return testa + '<div class="stack">' + diario() + "</div>";
       var lista = outfit(STATO.occ, STATO.stile, METEO.gradi);
-      return '<header class="top"><div><p class="eyebrow">Crea outfit</p><h1>Per quale occasione?</h1></div></header><div class="stack">' +
+      return testa + '<div class="stack">' +
         '<div class="chips" role="group" aria-label="Occasione">' + OCCASIONI.map(function (o) { return '<button class="chip" data-occ="' + o + '" aria-pressed="' + (STATO.occ === o) + '">' + cap(o) + "</button>"; }).join("") + "</div>" +
         '<div class="chips" role="group" aria-label="Stile">' + STILI.map(function (s) { return '<button class="chip" data-stile="' + s + '" aria-pressed="' + (STATO.stile === s) + '">' + cap(s) + "</button>"; }).join("") + "</div>" +
         '<p class="muted small" style="margin:0">' + METEO.icona + " " + esc(METEO.citta) + ", " + METEO.gradi + "° · " + lista.length + (lista.length === 1 ? " proposta" : " proposte") + (MIEI.length ? " con i capi del tuo armadio" : " con i capi di esempio") + "</p>" +
@@ -298,11 +309,7 @@
           return '<section class="card stack"><div class="row between"><h3>Proposta ' + (i + 1) + '</h3><button class="chip" data-az="salva">♡ Salva</button></div>' + look(o.capi, true) +
             '<ul class="why">' + perche(o.capi, STATO.occ, METEO.gradi).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
             '<button class="btn light full" data-az="prova">Prova virtuale <span class="fase">Fase 4</span></button></section>';
-        }).join("") : '<div class="card">Nel tuo armadio mancano capi per questa occasione. <b>Shopping intelligente</b> ti suggerirà cosa aggiungere (Fase 4).</div>') +
-        '<section class="card stack"><div><p class="eyebrow">In viaggio?</p><h2>Valigia AI</h2></div>' +
-        '<div class="cols2"><label class="field">Dove vai<input id="dove" value="Parigi"></label><label class="field">Quanti giorni<select id="giorni">' +
-        [2, 3, 4, 5, 7].map(function (n) { return "<option" + (n === 3 ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select></label></div>" +
-        '<button class="btn full" data-az="valigia">Prepara la valigia</button><div id="valigia"></div></section>' + diario() + "</div>";
+        }).join("") : '<div class="card">Nel tuo armadio mancano capi per questa occasione. <b>Shopping intelligente</b> ti suggerirà cosa aggiungere (Fase 4).</div>') + "</div>";
     },
     profilo: function () {
       var A = PROFILO.armocromia, S = PROFILO.silhouette;
@@ -755,6 +762,7 @@
     if (t.dataset.cat !== undefined) { STATO.cat = t.dataset.cat; mostra(); return; }
     if (t.dataset.occ) { STATO.occ = t.dataset.occ; mostra(); return; }
     if (t.dataset.stile) { STATO.stile = t.dataset.stile; mostra(); return; }
+    if (t.dataset.sez) { STATO.pagina = "outfit"; STATO.sez = t.dataset.sez; mostra(); window.scrollTo(0, 0); return; }
     if (t.dataset.capo) { dettaglio(capo(t.dataset.capo)); return; }
     switch (t.dataset.az) {
       case "inizia": mostra(); break;

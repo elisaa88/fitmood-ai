@@ -74,7 +74,10 @@ header.top{display:flex;justify-content:space-between;align-items:center;margin-
 .avatar{width:84px;height:84px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-family:Fraunces,serif;font-size:30px;border:1px solid var(--line)}
 .field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
 .field input,.field select{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--paper);min-height:48px;font-weight:500}
-.cols2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--soft);border-radius:99px;padding:4px;margin-bottom:16px}
+.seg button{border:0;background:none;border-radius:99px;padding:10px 6px;font:inherit;font-weight:700;font-size:15px;color:var(--ink);min-height:44px}
+.seg button[aria-pressed=true]{background:var(--white);box-shadow:0 1px 4px rgba(24,24,24,.12)}
 .note{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:16px;padding:12px 14px;font-size:14px}
 .day{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .day:first-child{border-top:0}
