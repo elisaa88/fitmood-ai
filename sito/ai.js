@@ -3,15 +3,23 @@
    - scontorno.tflite: separa il capo dallo sfondo partendo dal centro della foto;
    - classificatore.tflite: riconosce oggetti (1000 categorie, tra cui molti capi) per suggerire la categoria.
    Il colore principale si calcola sui pixel del capo, senza AI. */
-import { FilesetResolver, ImageClassifier, InteractiveSegmenter } from "./ai/vision_bundle.mjs";
+import { FilesetResolver, ImageClassifier, InteractiveSegmenter, ImageSegmenter, FaceLandmarker, PoseLandmarker } from "./ai/vision_bundle.mjs";
 
 const base = new URL("./ai/", import.meta.url).href;
-let motori = null;
+let motori = null, fileset = null, persona = null, viso = null, corpo = null;
+function wasm() { if (!fileset) fileset = FilesetResolver.forVisionTasks(base + "wasm").catch(e => { fileset = null; throw e; }); return fileset; }
+const opz = file => ({ baseOptions: { modelAssetPath: base + file, delegate: "CPU" }, runningMode: "IMAGE" });
+/* segmentatore "persona": divide la foto in sfondo, capelli, pelle del corpo, pelle del viso, vestiti, altro */
+function segPersona() {
+  if (!persona) persona = wasm().then(fs => ImageSegmenter.createFromOptions(fs, { ...opz("persona.tflite"), outputCategoryMask: true, outputConfidenceMasks: false }))
+    .catch(e => { persona = null; throw e; });
+  return persona;
+}
 
 /** Prepara i modelli (la prima volta li scarica: circa 25 MB, poi restano nella cache del telefono). */
 export function prepara() {
   if (!motori) motori = (async () => {
-    const fs = await FilesetResolver.forVisionTasks(base + "wasm");
+    const fs = await wasm();
     const [cls, seg] = await Promise.all([
       ImageClassifier.createFromOptions(fs, { baseOptions: { modelAssetPath: base + "classificatore.tflite", delegate: "CPU" }, maxResults: 15, runningMode: "IMAGE" }),
       InteractiveSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: base + "scontorno.tflite", delegate: "CPU" }, outputCategoryMask: true, outputConfidenceMasks: false })
@@ -163,4 +171,108 @@ export async function analizza(cv) {
   }
   return { foto, scontornato, hex: hex(c[0], c[1], c[2]), colore: nomeColore(c[0], c[1], c[2]), categoria: categoria(classi),
     etichette: classi.slice(0, 5).map(x => x.categoryName + " " + Math.round(x.score * 100) + "%") };
+}
+
+
+/* ======================= Fase 3: armocromia e silhouette =======================
+   Le foto della persona vengono analizzate qui e poi buttate: non si salvano da nessuna parte. */
+const SFONDO = 0, CAPELLI = 1, PELLE_CORPO = 2, PELLE_VISO = 3;
+function mascheraPersona(seg, cv) {
+  let out = null;
+  seg.segment(cv, r => {
+    const m = r.categoryMask; if (!m) return;
+    const d = m.getAsUint8Array(), mw = m.width, mh = m.height, w = cv.width, h = cv.height;
+    out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = d[Math.floor(y * mh / h) * mw + Math.floor(x * mw / w)];
+    m.close && m.close();
+  });
+  return out;
+}
+/** colore "tipico" di una zona: mediana in Lab, dopo aver tolto i pixel troppo chiari (riflessi) e troppo scuri (ombre) */
+function coloreZona(dati, w, scegli) {
+  const px = [];
+  for (let i = 0; i < dati.data.length / 4; i++) if (scegli(i)) px.push(lab(dati.data[i * 4], dati.data[i * 4 + 1], dati.data[i * 4 + 2]).concat([dati.data[i * 4], dati.data[i * 4 + 1], dati.data[i * 4 + 2]]));
+  if (px.length < 30) return null;
+  px.sort((a, b) => a[0] - b[0]);
+  const parte = px.slice(Math.floor(px.length * 0.2), Math.ceil(px.length * 0.8));
+  const med = k => { const v = parte.map(p => p[k]).sort((a, b) => a - b); return v[Math.floor(v.length / 2)]; };
+  return { L: med(0), a: med(1), b: med(2), hex: hex(med(3), med(4), med(5)), n: px.length };
+}
+const tinta = c => (Math.atan2(c.b, c.a) * 180 / Math.PI + 360) % 360;
+const croma = c => Math.sqrt(c.a * c.a + c.b * c.b);
+
+/** Armocromia da un selfie. Restituisce le misure e la stagione (indicativa). */
+export async function analizzaViso(cv) {
+  if (!viso) viso = wasm().then(fs => FaceLandmarker.createFromOptions(fs, { ...opz("viso.task"), numFaces: 1 })).catch(e => { viso = null; throw e; });
+  const [seg, fl] = await Promise.all([segPersona(), viso]);
+  const w = cv.width, h = cv.height, dati = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h);
+  const lm = fl.detect(cv).faceLandmarks[0];
+  if (!lm) return { errore: "viso" };
+  const m = mascheraPersona(seg, cv);
+  const pelle = coloreZona(dati, w, i => m[i] === PELLE_VISO);
+  const capelli = coloreZona(dati, w, i => m[i] === CAPELLI);
+  // occhi: un anello attorno al centro dell'iride (il centro è la pupilla, nera)
+  let occhi = null;
+  if (lm.length > 477) {
+    const anello = [];
+    [[468, 469], [473, 474]].forEach(([c, bordo]) => {
+      const cx = lm[c].x * w, cy = lm[c].y * h, r = Math.hypot((lm[bordo].x - lm[c].x) * w, (lm[bordo].y - lm[c].y) * h);
+      if (r < 2) return;
+      for (let y = Math.floor(cy - r); y <= cy + r; y++) for (let x = Math.floor(cx - r); x <= cx + r; x++) {
+        const d = Math.hypot(x - cx, y - cy); if (d > r * 0.45 && d < r * 0.85 && x >= 0 && y >= 0 && x < w && y < h) anello.push(y * w + x);
+      }
+    });
+    const set = new Set(anello);
+    if (set.size >= 30) occhi = coloreZona(dati, w, i => set.has(i));
+  }
+  if (!pelle) return { errore: "pelle" };
+  // sottotono: tinta della pelle (più verso il giallo = caldo, più verso il rosa = freddo); i capelli aiutano se colorati
+  let caldo = (tinta(pelle) - 56) / 6;
+  if (capelli && croma(capelli) > 8) caldo += (tinta(capelli) - 55) / 20;
+  const sottotono = caldo >= 0 ? "caldo" : "freddo";
+  const scuroCapelli = capelli ? capelli.L : pelle.L - 30;
+  const contrasto = Math.abs(pelle.L - Math.min(scuroCapelli, occhi ? occhi.L : 100));
+  let stagione;
+  if (sottotono === "caldo") stagione = (scuroCapelli >= 42 || contrasto < 28) ? "primavera" : "autunno";
+  else stagione = (contrasto >= 40 || scuroCapelli < 25) ? "inverno" : "estate";
+  return { stagione, sottotono, contrasto: contrasto >= 40 ? "alto" : contrasto >= 25 ? "medio" : "basso",
+    sicurezza: Math.abs(caldo) > 1 ? "buona" : "bassa", pelle: pelle.hex, capelli: capelli ? capelli.hex : null, occhi: occhi ? occhi.hex : null };
+}
+
+/** Silhouette da una foto intera: larghezze di spalle, vita e fianchi del busto (senza le braccia). */
+export async function analizzaCorpo(cv) {
+  if (!corpo) corpo = wasm().then(fs => PoseLandmarker.createFromOptions(fs, { ...opz("corpo.task"), numPoses: 1 })).catch(e => { corpo = null; throw e; });
+  const [seg, pl] = await Promise.all([segPersona(), corpo]);
+  const w = cv.width, h = cv.height;
+  const p = pl.detect(cv).landmarks[0];
+  if (!p) return { errore: "persona" };
+  const vis = i => p[i] && (p[i].visibility == null || p[i].visibility > 0.5) && p[i].x > 0 && p[i].x < 1 && p[i].y > 0 && p[i].y < 1;
+  if (![11, 12, 23, 24].every(vis)) return { errore: "intera" };
+  if (!(vis(25) || vis(26))) return { errore: "intera" };
+  const m = mascheraPersona(seg, cv);
+  const spY = (p[11].y + p[12].y) / 2 * h, fiY = (p[23].y + p[24].y) / 2 * h, cx = (p[11].x + p[12].x + p[23].x + p[24].x) / 4 * w;
+  if (fiY - spY < h * 0.12) return { errore: "lontano" };
+  // larghezza del tratto di persona che contiene il centro del busto, su una riga
+  const larg = y => {
+    y = Math.round(y); if (y < 0 || y >= h) return 0;
+    const dentro = x => m[y * w + x] !== SFONDO;
+    let x = Math.round(cx); if (!dentro(x)) return 0;
+    let a = x, b = x; while (a > 0 && dentro(a - 1)) a--; while (b < w - 1 && dentro(b + 1)) b++;
+    return b - a + 1;
+  };
+  const busto = fiY - spY;
+  const spalle = Math.max(...[0.08, 0.12, 0.16].map(f => larg(spY + busto * f)));
+  const vita = Math.min(...[0.55, 0.62, 0.7, 0.78].map(f => larg(spY + busto * f)).filter(v => v > 0));
+  const fianchi = Math.max(...[1.0, 1.06, 1.12, 1.18].map(f => larg(spY + busto * f)));
+  if (!spalle || !fianchi || !isFinite(vita)) return { errore: "sfondo" };
+  if (vita > Math.max(spalle, fianchi) * 1.25) return { errore: "braccia" };
+  const s = spalle, v = vita, f = fianchi, piccolo = Math.min(s, f);
+  let forma;
+  if (v >= Math.max(s, f) * 0.95) forma = "ovale";
+  else if (f > s * 1.07) forma = "triangolo";
+  else if (s > f * 1.07) forma = "triangolo invertito";
+  else if (v < piccolo * 0.78) forma = "clessidra";
+  else forma = "rettangolo";
+  const r = x => Math.round(x / Math.max(s, f) * 100);
+  return { forma, spalle: r(s), vita: r(v), fianchi: r(f) };
 }

@@ -4,8 +4,32 @@
 
   /* ---------- dati di esempio ---------- */
   var NEUTRI = ["bianco", "crema", "nero", "beige", "sabbia", "cammello", "grigio", "antracite", "denim", "blu notte", "cuoio", "marrone", "cioccolato"];
-  var PALETTE = { nome: "Autunno caldo", colori: [["#C19A6B", "cammello"], ["#A3AA97", "salvia"], ["#A2472F", "mattone"], ["#C9A23F", "senape"], ["#6B4A33", "cioccolato"], ["#3F5A3B", "oliva"], ["#E8DCC4", "crema"], ["#8A5A3B", "cuoio"]],
-    evita: [["#FF4FA3", "fucsia"], ["#00B3E6", "azzurro ghiaccio"], ["#C0C0C0", "argento"]] };
+  /* le 4 stagioni dell'armocromia: i nomi dei colori sono quelli che l'app dà ai capi, così gli outfit li riconoscono */
+  var STAGIONI = {
+    primavera: { nome: "Primavera", frase: "Sottotono caldo e colori chiari e luminosi: ti valorizzano i toni caldi, freschi e allegri.",
+      colori: [["#E8DCC4", "crema"], ["#E8C547", "giallo"], ["#E07B39", "arancione"], ["#3E8E5A", "verde"], ["#A9C3D9", "azzurro"], ["#E8A8B8", "rosa"], ["#C19A6B", "cammello"], ["#CDB58F", "beige"]],
+      evita: [["#1C1C1C", "nero"], ["#6E1F2B", "bordeaux"], ["#4A4A4A", "antracite"]] },
+    estate: { nome: "Estate", frase: "Sottotono freddo e contrasto morbido: ti valorizzano i toni freddi, polverosi e delicati.",
+      colori: [["#A9C3D9", "azzurro"], ["#B9A2D0", "lilla"], ["#E8A8B8", "rosa"], ["#9A9A9A", "grigio"], ["#A3AA97", "salvia"], ["#4A6A8C", "denim"], ["#7B4B94", "viola"], ["#F4F3EF", "bianco"]],
+      evita: [["#E07B39", "arancione"], ["#C9A23F", "senape"], ["#C19A6B", "cammello"]] },
+    autunno: { nome: "Autunno", frase: "Sottotono caldo e colori intensi: ti valorizzano i toni caldi, profondi e polverosi.",
+      colori: [["#C19A6B", "cammello"], ["#A3AA97", "salvia"], ["#A2472F", "mattone"], ["#C9A23F", "senape"], ["#45301F", "cioccolato"], ["#6B6B3A", "oliva"], ["#E8DCC4", "crema"], ["#8A5A3B", "cuoio"]],
+      evita: [["#D63384", "fucsia"], ["#A9C3D9", "azzurro"], ["#9A9A9A", "grigio"]] },
+    inverno: { nome: "Inverno", frase: "Sottotono freddo e contrasto alto: ti valorizzano i colori netti, intensi e freddi.",
+      colori: [["#1C1C1C", "nero"], ["#F4F3EF", "bianco"], ["#2F55A4", "blu"], ["#D63384", "fucsia"], ["#6E1F2B", "bordeaux"], ["#C0392B", "rosso"], ["#24324A", "blu notte"], ["#4A4A4A", "antracite"]],
+      evita: [["#CDB58F", "beige"], ["#C9A23F", "senape"], ["#E07B39", "arancione"]] }
+  };
+  var SILHOUETTE = {
+    clessidra: { nome: "Clessidra", frase: "Spalle e fianchi simili, vita ben segnata.", consigli: ["Segna il punto vita: cinture, abiti a portafoglio, giacche avvitate.", "Tessuti morbidi che seguono le linee del corpo.", "Evita i capi molto larghi e senza forma."] },
+    triangolo: { nome: "Triangolo", frase: "Fianchi più ampi delle spalle.", consigli: ["Porta l'attenzione in alto: colli ampi, spalle strutturate, colori chiari sopra.", "Sotto tagli dritti o svasati e colori più scuri.", "Evita tasche e dettagli sui fianchi."] },
+    "triangolo invertito": { nome: "Triangolo invertito", frase: "Spalle più ampie dei fianchi.", consigli: ["Dai volume sotto: pantaloni ampi, gonne svasate, colori chiari.", "Sopra scolli a V, linee semplici e colori più scuri.", "Evita spalline e dettagli sulle spalle."] },
+    rettangolo: { nome: "Rettangolo", frase: "Spalle, vita e fianchi simili.", consigli: ["Crea il punto vita: cinture, giacche avvitate, balze.", "Gioca con strati e tessuti che danno movimento.", "Puoi osare con le proporzioni: corto sopra e ampio sotto, o il contrario."] },
+    ovale: { nome: "Ovale", frase: "Volume concentrato al centro del busto.", consigli: ["Linee verticali e scolli a V che allungano la figura.", "Capi morbidi e fluidi, non aderenti in vita.", "Capispalla lunghi, portati aperti."] }
+  };
+  var PROFILO = leggi("fitmood.profilo", {});
+  var PALETTE = STAGIONI.autunno;
+  function aggiornaPalette() { PALETTE = STAGIONI[PROFILO.armocromia && PROFILO.armocromia.stagione] || STAGIONI.autunno; }
+  aggiornaPalette();
   var ESEMPI = [
     { id: "t1", nome: "T-shirt bianca", cat: "top", forma: "tshirt", hex: "#FFFFFF", colore: "bianco", occ: ["tempo libero", "lavoro"], stili: ["casual", "minimal"] },
     { id: "t2", nome: "Camicia azzurra", cat: "top", forma: "camicia", hex: "#A9C3D9", colore: "azzurro", occ: ["lavoro", "serata"], stili: ["classico"] },
@@ -191,7 +215,7 @@
   function perche(capi, occ, gradi) {
     var r = [], pal = capi.filter(inPalette).map(function (c) { return c.colore; });
     var colorati = capi.filter(function (c) { return !neutro(c); });
-    if (pal.length) r.push(cap(elenco(pal.filter(function (x, i) { return pal.indexOf(x) === i; }))) + (pal.length > 1 ? " sono" : " è") + " nella tua palette " + PALETTE.nome + ".");
+    if (pal.length) r.push(cap(elenco(pal.filter(function (x, i) { return pal.indexOf(x) === i; }))) + (pal.length > 1 ? " sono" : " è") + (PROFILO.armocromia ? " nella tua palette " : " nella palette d'esempio ") + PALETTE.nome + ".");
     if (colorati.length <= 1) r.push(colorati.length ? "Base neutra con un solo punto di colore: " + colorati[0].colore + "." : "Tutto su toni neutri: elegante e facile da abbinare.");
     if (gradi < 18 && capi.some(function (c) { return c.cat === "capispalla"; })) r.push("Ci sono " + gradi + "°: aggiungiamo un capospalla.");
     r.push("Adatto a: " + occ + ".");
@@ -219,8 +243,9 @@
           '<div class="cols2"><button class="btn light" data-az="altro">↻ Un altro</button><button class="btn" data-az="indossato">Lo indosso</button></div></section>'
         : '<section class="card stack"><p class="eyebrow">Outfit del giorno</p><h2>Ancora pochi capi</h2><p class="muted small" style="margin:0">Aggiungi almeno un top e un paio di pantaloni (o una gonna) per ricevere il primo outfit.</p>' +
           '<button class="btn full" data-az="aggiungi">Aggiungi un capo</button></section>') +
-        '<section class="card row" style="gap:14px"><div class="swatches mini" aria-hidden="true">' + PALETTE.colori.slice(0, 3).map(function (p) { return '<div class="sw" style="background:' + p[0] + ';width:30px;height:30px"></div>'; }).join("") +
-        '</div><div><b>La tua palette: ' + PALETTE.nome + '</b><div class="muted small">Scopri i colori che ti valorizzano</div></div></section></div>';
+        '<button class="card row" data-pag="profilo" style="gap:14px;width:100%;text-align:left"><div class="swatches mini" aria-hidden="true">' + PALETTE.colori.slice(0, 3).map(function (p) { return '<div class="sw" style="background:' + p[0] + ';width:30px;height:30px"></div>'; }).join("") +
+        "</div><div>" + (PROFILO.armocromia ? "<b>La tua palette: " + PALETTE.nome + '</b><div class="muted small">I tuoi colori e la tua silhouette</div>'
+          : '<b>Scopri la tua palette</b><div class="muted small">Un selfie e ti diciamo i colori che ti valorizzano</div>') + "</div></button></div>";
     },
     armadio: function () {
       var capi = armadio().filter(function (c) { return !STATO.cat || c.cat === STATO.cat; });
@@ -254,23 +279,75 @@
         '<button class="btn full" data-az="valigia">Prepara la valigia</button><div id="valigia"></div></section></div>';
     },
     profilo: function () {
-      return '<header class="top"><div><p class="eyebrow">Profilo</p><h1>Il tuo stile</h1></div></header><div class="stack">' +
-        '<section class="card row" style="gap:16px"><div class="avatar" aria-hidden="true">E</div><div class="stack" style="gap:8px"><b>La tua foto</b>' +
-        '<span class="muted small">Serve per armocromia e silhouette. Resta sul tuo telefono.</span><button class="btn light" data-az="foto">Carica una foto <span class="fase">Fase 3</span></button></div></section>' +
-        '<section class="card stack"><div><p class="eyebrow">Armocromia</p><h2>' + PALETTE.nome + "</h2></div>" +
-        '<p class="muted small" style="margin:0">Pelle calda, occhi nocciola, capelli castani. Ti valorizzano i colori caldi e polverosi.</p>' +
-        '<div class="swatches">' + PALETTE.colori.map(function (p) { return '<figure><div class="sw" style="background:' + p[0] + '"></div>' + p[1] + "</figure>"; }).join("") + "</div>" +
-        '<p class="eyebrow" style="margin:6px 0 0">Da evitare vicino al viso</p><div class="swatches">' + PALETTE.evita.map(function (p) { return '<figure><div class="sw" style="background:' + p[0] + '"></div>' + p[1] + "</figure>"; }).join("") + "</div>" +
-        '<p class="muted small" style="margin:0">Risultato indicativo: non sostituisce una consulente d\'immagine.</p></section>' +
-        '<section class="card stack"><div><p class="eyebrow">Silhouette</p><h2>Clessidra</h2></div><ul class="why">' +
-        "<li>Segna il punto vita: cinture, abiti a portafoglio, blazer avvitati.</li><li>Tessuti morbidi che seguono le curve.</li><li>Evita i capi molto larghi e senza forma.</li></ul></section>" +
+      var A = PROFILO.armocromia, S = PROFILO.silhouette;
+      var sw = function (l) { return l.map(function (p) { return '<figure><div class="sw" style="background:' + p[0] + '"></div>' + p[1] + "</figure>"; }).join(""); };
+      var armo = A
+        ? '<section class="card stack"><div><p class="eyebrow">Armocromia</p><h2>' + PALETTE.nome + '</h2></div><p class="muted small" style="margin:0">' + STAGIONI[A.stagione].frase + "</p>" +
+          '<div class="swatches">' + [[A.pelle, "pelle"], [A.capelli, "capelli"], [A.occhi, "occhi"]].filter(function (x) { return x[0]; }).map(function (x) { return '<figure><div class="sw" style="background:' + x[0] + '"></div>' + x[1] + "</figure>"; }).join("") + "</div>" +
+          '<p class="small" style="margin:0">Sottotono <b>' + A.sottotono + "</b> · contrasto <b>" + A.contrasto + "</b></p>" +
+          '<p class="eyebrow" style="margin:6px 0 0">I tuoi colori</p><div class="swatches">' + sw(PALETTE.colori) + "</div>" +
+          '<p class="eyebrow" style="margin:6px 0 0">Da evitare vicino al viso</p><div class="swatches">' + sw(PALETTE.evita) + "</div>" +
+          (A.sicurezza === "bassa" ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Risultato <b>incerto</b>: riprova vicino a una finestra, con luce naturale e senza filtri.</span></div>' : "") +
+          '<p class="muted small" style="margin:0">Risultato indicativo: non sostituisce una consulente d\'immagine.</p>' +
+          '<div class="cols2"><button class="btn light" data-az="viso-cam">📸 Rifai</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div></section>'
+        : '<section class="card stack"><div><p class="eyebrow">Armocromia</p><h2>Scopri la tua palette</h2></div>' +
+          '<p class="muted small" style="margin:0">Fai un selfie: l\'app guarda pelle, occhi e capelli e trova la tua stagione e i colori che ti valorizzano.</p>' +
+          '<ul class="why"><li>Luce naturale, vicino a una finestra (niente lampade gialle).</li><li>Senza filtri e con poco trucco.</li><li>Viso dritto, capelli visibili.</li></ul>' +
+          '<div class="cols2"><button class="btn" data-az="viso-cam">📸 Fai un selfie</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div></section>';
+      var sil = S
+        ? '<section class="card stack"><div><p class="eyebrow">Silhouette</p><h2>' + SILHOUETTE[S.forma].nome + '</h2></div><p class="muted small" style="margin:0">' + SILHOUETTE[S.forma].frase + "</p>" +
+          '<div class="stack" style="gap:8px" aria-label="Proporzioni misurate">' + [["Spalle", S.spalle], ["Vita", S.vita], ["Fianchi", S.fianchi]].map(function (x) {
+            return '<div class="row small" style="gap:10px"><span style="width:60px">' + x[0] + '</span><span style="flex:1;height:10px;border-radius:99px;background:var(--soft);overflow:hidden"><span style="display:block;height:100%;width:' + x[1] + '%;background:var(--sage)"></span></span><span class="muted" style="width:38px;text-align:right">' + x[1] + "</span></div>";
+          }).join("") + "</div>" +
+          '<ul class="why">' + SILHOUETTE[S.forma].consigli.map(function (c) { return "<li>" + c + "</li>"; }).join("") + "</ul>" +
+          '<p class="muted small" style="margin:0">Risultato indicativo: dipende molto dalla foto e dai vestiti che indossi.</p>' +
+          '<div class="cols2"><button class="btn light" data-az="corpo-cam">📷 Rifai</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div></section>'
+        : '<section class="card stack"><div><p class="eyebrow">Silhouette</p><h2>Scopri la tua silhouette</h2></div>' +
+          '<p class="muted small" style="margin:0">Una foto intera: l\'app misura le proporzioni di spalle, vita e fianchi e ti consiglia tagli e vestibilità.</p>' +
+          '<ul class="why"><li>In piedi, di fronte, dalla testa almeno alle ginocchia.</li><li>Abiti aderenti e braccia un po\' staccate dal corpo.</li><li>Sfondo semplice. Puoi usare l\'autoscatto o fartela scattare.</li></ul>' +
+          '<div class="cols2"><button class="btn" data-az="corpo-cam">📷 Scatta</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div></section>';
+      return '<header class="top"><div><p class="eyebrow">Profilo</p><h1>Il tuo stile</h1></div></header><div class="stack">' + armo + sil +
         '<section class="card stack"><div><p class="eyebrow">Misure · facoltative</p></div><div class="cols2">' +
         '<label class="field">Altezza (cm)<input inputmode="numeric" placeholder="165"></label><label class="field">Taglia<select><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></label></div></section>' +
         '<section class="card stack"><div><p class="eyebrow">Privacy</p><h3>I tuoi dati sono tuoi</h3></div>' +
-        '<div class="note"><span aria-hidden="true">🔒</span><span>Foto e misure vengono analizzate <b>sul tuo telefono</b> e non vengono condivise. Puoi cancellare tutto quando vuoi.</span></div>' +
+        '<div class="note"><span aria-hidden="true">🔒</span><span>Le foto di te vengono analizzate <b>sul tuo telefono</b> e poi buttate: <b>non vengono salvate</b> né condivise. Restano solo i risultati, e puoi cancellarli quando vuoi.</span></div>' +
         '<button class="btn light full" data-az="cancella">Cancella tutti i miei dati</button></section></div>';
     }
   };
+
+  /* ---------- Fase 3: selfie (armocromia) e foto intera (silhouette) ---------- */
+  var ERRORI_FOTO = {
+    viso: "Non vedo un viso: fai un selfie di fronte, ben illuminato.",
+    pelle: "Non riesco a leggere il colore della pelle: prova con più luce naturale.",
+    persona: "Non trovo una persona nella foto.",
+    intera: "Serve una foto intera, di fronte: dalla testa almeno alle ginocchia.",
+    lontano: "La persona è troppo piccola nella foto: avvicinati o ritaglia la foto.",
+    sfondo: "Non riesco a misurare il busto: prova con uno sfondo semplice.",
+    braccia: "Non riesco a separare le braccia dal busto: tienile un po' staccate dal corpo."
+  };
+  function fotoProfilo(tipo, fotocamera) {
+    var i = document.createElement("input");
+    i.type = "file"; i.accept = "image/*";
+    if (fotocamera) i.setAttribute("capture", tipo === "viso" ? "user" : "environment");
+    i.addEventListener("change", function () { if (i.files && i.files[0]) analizzaProfilo(tipo, i.files[0]); });
+    i.click();
+  }
+  function analizzaProfilo(tipo, file) {
+    var v = foglio(tipo === "viso" ? "La tua palette" : "La tua silhouette",
+      '<p class="note small" role="status" style="margin-top:12px"><span aria-hidden="true">⏳</span><span id="pStato">Analizzo la foto sul telefono… La prima volta preparo l\'AI: può volerci un minuto.</span></p>');
+    import("./ai.js").then(function (ai) {
+      return ai.caricaImmagine(file).then(function (cv) { return tipo === "viso" ? ai.analizzaViso(cv) : ai.analizzaCorpo(cv); });
+    }).then(function (r) {
+      if (!document.body.contains(v)) return;
+      if (r.errore) { v.querySelector("#pStato").textContent = ERRORI_FOTO[r.errore] || "Non sono riuscita ad analizzare la foto."; return; }
+      if (tipo === "viso") PROFILO.armocromia = r; else PROFILO.silhouette = r;
+      PROFILO.quando = Date.now(); scrivi("fitmood.profilo", PROFILO); aggiornaPalette();
+      v.remove(); STATO.pagina = "profilo"; mostra();
+      toast(tipo === "viso" ? "La tua stagione: " + STAGIONI[r.stagione].nome : "La tua silhouette: " + SILHOUETTE[r.forma].nome);
+    }).catch(function () {
+      if (document.body.contains(v)) v.querySelector("#pStato").textContent = "Non sono riuscita ad analizzare la foto qui: controlla la connessione e riprova.";
+    });
+  }
 
   /* ---------- il foglio "Aggiungi" ---------- */
   function foglio(titolo, corpo) {
@@ -398,9 +475,10 @@
     });
   }
   function cancellaTutto() {
-    if (!confirm("Cancellare tutti i tuoi capi e le foto da questo telefono? Non si può annullare.")) return;
+    if (!confirm("Cancellare tutti i tuoi capi, le foto e i risultati di palette e silhouette da questo telefono? Non si può annullare.")) return;
     (db ? Promise.resolve() : apriDb()).then(function () { return archivio("readwrite", function (s) { return s.clear(); }); }).then(function () {
-      MIEI.forEach(function (c) { if (c.url) URL.revokeObjectURL(c.url); }); MIEI = []; mostra(); toast("Fatto: i tuoi dati sono stati cancellati.");
+      MIEI.forEach(function (c) { if (c.url) URL.revokeObjectURL(c.url); }); MIEI = [];
+      PROFILO = {}; try { localStorage.removeItem("fitmood.profilo"); } catch (e) {} aggiornaPalette(); mostra(); toast("Fatto: i tuoi dati sono stati cancellati.");
     }).catch(function () { toast("Non sono riuscita a cancellare: riprova."); });
   }
 
@@ -511,7 +589,10 @@
       case "indossato": toast("Segnato! Domani ti proponiamo qualcosa di diverso."); break;
       case "salva": t.textContent = "♥ Salvato"; t.setAttribute("aria-pressed", "true"); break;
       case "prova": toast("La prova virtuale arriva nella Fase 4: per ora è un collage."); break;
-      case "foto": toast("Analisi della foto: arriva nella Fase 3."); break;
+      case "viso-cam": fotoProfilo("viso", true); break;
+      case "viso-gal": fotoProfilo("viso", false); break;
+      case "corpo-cam": fotoProfilo("corpo", true); break;
+      case "corpo-gal": fotoProfilo("corpo", false); break;
       case "cancella": cancellaTutto(); break;
       case "valigia": valigia(); break;
       case "citta": sceltaCitta(); break;
