@@ -56,6 +56,48 @@
   function armadio() { return MIEI.length ? MIEI : ESEMPI; }
   var FORMA_CAT = { top: "tshirt", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa" };
   var SINGOLARE = { top: "Top", pantaloni: "Pantaloni", gonne: "Gonna", abiti: "Abito", capispalla: "Capospalla", scarpe: "Scarpe", accessori: "Accessorio" };
+  /* tipi di capo: ognuno appartiene a una categoria (quella che usano gli outfit) e ha un disegno */
+  var TIPI = [
+    ["maglietta", "T-shirt", "top", "tshirt"], ["camicia", "Camicia", "top", "camicia"], ["camicetta", "Camicetta", "top", "camicia"],
+    ["maglione", "Maglione", "top", "maglione"], ["felpa", "Felpa", "top", "maglione"], ["canotta", "Canotta", "top", "tshirt"], ["top", "Top", "top", "tshirt"],
+    ["jeans", "Jeans", "pantaloni", "pantaloni"], ["pantaloni", "Pantaloni", "pantaloni", "pantaloni"], ["shorts", "Shorts", "pantaloni", "pantaloni"], ["leggings", "Leggings", "pantaloni", "pantaloni"],
+    ["gonna", "Gonna", "gonne", "gonna"],
+    ["abito", "Abito", "abiti", "abito"], ["tuta", "Tuta intera", "abiti", "abito"],
+    ["giacca", "Giacca", "capispalla", "giacca"], ["blazer", "Blazer", "capispalla", "giacca"], ["cardigan", "Cardigan", "capispalla", "giacca"],
+    ["giubbotto", "Giubbotto", "capispalla", "giacca"], ["cappotto", "Cappotto", "capispalla", "cappotto"],
+    ["scarpe", "Scarpe", "scarpe", "scarpe"], ["sneakers", "Sneakers", "scarpe", "scarpe"], ["decollete", "Décolleté", "scarpe", "tacco"],
+    ["stivali", "Stivali", "scarpe", "scarpe"], ["sandali", "Sandali", "scarpe", "scarpe"], ["mocassini", "Mocassini", "scarpe", "scarpe"],
+    ["borsa", "Borsa", "accessori", "borsa"], ["sciarpa", "Sciarpa", "accessori", "foulard"], ["foulard", "Foulard", "accessori", "foulard"],
+    ["cintura", "Cintura", "accessori", "borsa"], ["cappello", "Cappello", "accessori", "borsa"]
+  ];
+  var TIPO = {}; TIPI.forEach(function (t) { TIPO[t[0]] = { nome: t[1], cat: t[2], forma: t[3] }; });
+  var TIPO_BASE = { top: "top", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa" };
+  /* "Camicia rossa", "Pantaloni neri": il colore si accorda con il capo */
+  var GENERE = { maglietta: "f", camicia: "f", camicetta: "f", felpa: "f", canotta: "f", gonna: "f", tuta: "f", giacca: "f", borsa: "f", sciarpa: "f", cintura: "f",
+    jeans: "mp", pantaloni: "mp", shorts: "mp", leggings: "mp", stivali: "mp", sandali: "mp", mocassini: "mp",
+    scarpe: "fp", sneakers: "fp", decollete: "fp" };
+  var GENERE_CAT = { pantaloni: "mp", gonne: "f", scarpe: "fp" };
+  function accorda(colore, g) {
+    if (!/^(rosso|nero|bianco|giallo|grigio|azzurro|verde|marrone|arancione)$/.test(colore) || g === "m") return colore;
+    var r = colore.slice(0, -1);
+    if (colore.slice(-1) === "e") return g === "f" ? colore : r + "i";
+    if (g === "f") return r + "a";
+    if (/(c|g)o$/.test(colore) && colore !== "grigio") r += "h";
+    if (colore === "grigio") r = "grig";
+    return r + (g === "mp" ? "i" : "e");
+  }
+  function nomeCapo(tipo, cat, colore) {
+    var g = GENERE[tipo] || (TIPO[tipo] ? "m" : GENERE_CAT[cat] || "m");
+    return ((TIPO[tipo] ? TIPO[tipo].nome : SINGOLARE[cat]) + (colore ? " " + accorda(colore, g) : "")).slice(0, 40);
+  }
+  function nomeTipo(c) { return c.tipo && TIPO[c.tipo] ? TIPO[c.tipo].nome : SINGOLARE[c.cat] || c.cat; }
+  /* menu a tendina dei tipi, divisi per categoria */
+  function opzioniTipi(sel, vuoto) {
+    return (vuoto ? '<option value=""' + (sel ? "" : " selected") + ">" + vuoto + "</option>" : "") + CATEGORIE.slice(1).map(function (c) {
+      return '<optgroup label="' + c[1] + '">' + TIPI.filter(function (t) { return t[2] === c[0]; }).map(function (t) {
+        return '<option value="' + t[0] + '"' + (t[0] === sel ? " selected" : "") + ">" + t[1] + "</option>"; }).join("") + "</optgroup>";
+    }).join("");
+  }
   var OCC_BASE = { top: ["tempo libero", "lavoro"], pantaloni: ["tempo libero", "lavoro"], gonne: ["tempo libero", "lavoro", "serata"], abiti: ["serata", "cerimonia"],
     capispalla: ["lavoro", "tempo libero", "serata"], scarpe: ["tempo libero", "lavoro"], accessori: ["lavoro", "tempo libero", "serata"] };
 
@@ -501,7 +543,7 @@
   function rivediVideo(trovati, opz) {
     opz = opz || {};
     var lista = trovati.map(function (r, i) {
-      return { i: i, ok: true, cat: r.categoria || "", colore: r.colore, hex: r.hex, foto: r.foto, url: URL.createObjectURL(r.foto) };
+      return { i: i, ok: true, cat: r.categoria || "", tipo: r.categoria ? TIPO_BASE[r.categoria] : "", colore: r.colore, hex: r.hex, foto: r.foto, url: URL.createObjectURL(r.foto) };
     });
     /* nel look di oggi: un capo già nell'armadio (stesso tipo, colore molto simile) non si duplica; uno nuovo si aggiunge */
     var rgb = function (h) { return [1, 3, 5].map(function (k) { return parseInt(h.substr(k, 2), 16); }); };
@@ -519,17 +561,14 @@
         : '<span class="small" style="font-weight:700">✨ Nuovo: lo aggiungo all\'armadio</span>';
     };
     lista.forEach(abbina);
-    var opzioni = function (sel) {
-      return '<option value=""' + (sel ? "" : " selected") + ">Che capo è?</option>" + CATEGORIE.slice(1).map(function (c) {
-        return '<option value="' + c[0] + '"' + (c[0] === sel ? " selected" : "") + ">" + SINGOLARE[c[0]] + "</option>"; }).join("");
-    };
+    var opzioni = function (sel) { return opzioniTipi(sel, "Che capo è?"); };
     var v = foglio(opz.titolo || "Ho trovato " + lista.length + (lista.length === 1 ? " capo" : " capi"),
       '<p class="muted small" style="margin:10px 0">' + (opz.intro || "Controlla: togli la spunta a quelli sbagliati o doppi, e scegli il tipo se manca.") + "</p>" +
       '<div class="stack" style="gap:10px" id="vLista">' + lista.map(function (c) {
         return '<div class="card row" style="gap:12px;padding:10px" data-i="' + c.i + '">' +
           '<input type="checkbox" checked aria-label="Aggiungi questo capo" style="width:22px;height:22px;flex:none;accent-color:var(--ink)">' +
           '<div class="tile" style="width:64px;flex:none"><img src="' + c.url + '" alt=""></div>' +
-          '<div class="stack" style="gap:6px;flex:1;min-width:0"><select class="vsel" aria-label="Tipo di capo">' + opzioni(c.cat) + "</select>" +
+          '<div class="stack" style="gap:6px;flex:1;min-width:0"><select class="vsel" aria-label="Tipo di capo">' + opzioni(c.tipo) + "</select>" +
           '<span class="row small" style="gap:8px"><span class="sw" style="width:16px;height:16px;background:' + c.hex + '"></span>' + cap(c.colore) + "</span>" +
           '<span class="stato-capo">' + etichetta(c) + "</span></div></div>";
       }).join("") + "</div>" +
@@ -548,7 +587,7 @@
     v.querySelector("#vLista").addEventListener("change", function (e) {
       var riga = e.target.closest("[data-i]"); if (!riga) return;
       var c = lista[+riga.dataset.i];
-      if (e.target.type === "checkbox") c.ok = e.target.checked; else { c.cat = e.target.value; abbina(c); riga.querySelector(".stato-capo").innerHTML = etichetta(c); }
+      if (e.target.type === "checkbox") c.ok = e.target.checked; else { c.tipo = e.target.value; c.cat = c.tipo ? TIPO[c.tipo].cat : ""; abbina(c); riga.querySelector(".stato-capo").innerHTML = etichetta(c); }
       conta();
     });
     conta();
@@ -561,8 +600,8 @@
       var gia = scelti.filter(function (c) { return c.esiste; }).map(function (c) { return c.esiste; });
       scelti = scelti.filter(function (c) { return !c.esiste; });
       var capi = scelti.map(function (c, k) {
-        return { id: "u" + ora + "-" + k, nome: (SINGOLARE[c.cat] + " " + c.colore).slice(0, 40), cat: c.cat, forma: FORMA_CAT[c.cat], hex: c.hex, colore: c.colore,
-          occ: OCC_BASE[c.cat].slice(), stili: ["casual"], caldo: c.cat === "capispalla", foto: c.foto, creato: ora + k };
+        return { id: "u" + ora + "-" + k, nome: nomeCapo(c.tipo, c.cat, c.colore), cat: c.cat, tipo: c.tipo, forma: TIPO[c.tipo].forma, hex: c.hex, colore: c.colore,
+          occ: OCC_BASE[c.cat].slice(), stili: ["casual"], caldo: c.cat === "capispalla" || c.tipo === "maglione" || c.tipo === "felpa", foto: c.foto, creato: ora + k };
       });
       (db ? Promise.resolve() : apriDb()).then(function () {
         return archivio("readwrite", function (st) { capi.forEach(function (c) { st.put(c); }); });
@@ -583,14 +622,15 @@
       ["cioccolato", "#45301F"], ["grigio", "#9A9A9A"], ["antracite", "#4A4A4A"], ["nero", "#1C1C1C"], ["blu notte", "#24324A"], ["blu", "#2F55A4"], ["denim", "#4A6A8C"],
       ["azzurro", "#A9C3D9"], ["verde", "#3E8E5A"], ["salvia", "#A3AA97"], ["oliva", "#6B6B3A"], ["senape", "#C9A23F"], ["giallo", "#E8C547"], ["arancione", "#E07B39"],
       ["rosso", "#C0392B"], ["mattone", "#A2472F"], ["bordeaux", "#6E1F2B"], ["rosa", "#E8A8B8"], ["fucsia", "#D63384"], ["viola", "#7B4B94"], ["lilla", "#B9A2D0"]];
-    var st = { cat: null, colore: null, hex: null, occ: [], stili: [], foto: null, nomeToccato: false };
+    var st = { cat: null, tipo: null, colore: null, hex: null, occ: [], stili: [], foto: null, nomeToccato: false };
     var anteprima = file ? URL.createObjectURL(file) : null;
     var v = foglio("Nuovo capo",
       '<div style="max-height:78vh;overflow-y:auto;margin:10px -4px 0;padding:0 4px">' +
       '<div class="tile" id="nAnteprima" style="aspect-ratio:4/3;margin-bottom:12px">' + (anteprima ? '<img src="' + anteprima + '" alt="La foto scattata">' : '<span class="muted small">Nessuna foto</span>') + "</div>" +
       (file ? '<p class="note small" id="nStato" role="status"><span aria-hidden="true">⏳</span><span>Analizzo la foto… La prima volta preparo l\'AI (circa 25 MB): può volerci un minuto. Poi è velocissima.</span></p>' : "") +
       '<div class="stack" style="gap:14px;margin-top:12px">' +
-      '<div><p class="eyebrow" style="margin:0 0 8px">Categoria</p><div class="chips" id="nCat" style="flex-wrap:wrap">' + CATEGORIE.slice(1).map(function (c) { return '<button class="chip" data-v="' + c[0] + '" aria-pressed="false">' + c[1] + "</button>"; }).join("") + "</div></div>" +
+      '<div><p class="eyebrow" style="margin:0 0 8px">Categoria</p><div class="chips" id="nCat" style="flex-wrap:wrap">' + CATEGORIE.slice(1).map(function (c) { return '<button class="chip" data-v="' + c[0] + '" aria-pressed="false">' + c[1] + "</button>"; }).join("") + "</div>" +
+      '<div class="chips" id="nTipo" style="flex-wrap:wrap;margin-top:8px" aria-label="Che tipo di capo"></div></div>' +
       '<div><p class="eyebrow" style="margin:0 0 8px">Colore principale</p><div class="swatches" id="nCol">' + NOMI_COL.map(function (c) {
         return '<button class="sc" data-v="' + c[0] + '" data-hex="' + c[1] + '" aria-pressed="false" aria-label="' + c[0] + '" title="' + c[0] + '"><span class="sw" style="background:' + c[1] + '"></span></button>'; }).join("") + "</div>" +
       '<p class="small muted" id="nColNome" style="margin:6px 0 0"></p></div>' +
@@ -601,10 +641,14 @@
       '<button class="btn full" id="nSalva">Salva nel mio armadio</button></div></div>');
     var $ = function (sel) { return v.querySelector(sel); };
     function segna(box, valori) { box.querySelectorAll("[data-v]").forEach(function (b) { b.setAttribute("aria-pressed", valori.indexOf(b.dataset.v) >= 0 ? "true" : "false"); }); }
-    function nomeAuto() { if (!st.nomeToccato && st.cat) $("#nNome").value = SINGOLARE[st.cat] + (st.colore ? " " + st.colore : ""); }
-    function scegliCat(c) { st.cat = c; segna($("#nCat"), [c]); if (!st.occ.length) { st.occ = (OCC_BASE[c] || []).slice(); segna($("#nOcc"), st.occ); } nomeAuto(); }
+    function nomeAuto() { if (!st.nomeToccato && st.cat) $("#nNome").value = nomeCapo(st.tipo, st.cat, st.colore); }
+    function scegliCat(c) {
+      st.cat = c; st.tipo = TIPO_BASE[c]; segna($("#nCat"), [c]);
+      $("#nTipo").innerHTML = TIPI.filter(function (t) { return t[2] === c; }).map(function (t) {
+        return '<button class="chip" data-v="' + t[0] + '" aria-pressed="' + (t[0] === st.tipo) + '">' + t[1] + "</button>"; }).join(""); if (!st.occ.length) { st.occ = (OCC_BASE[c] || []).slice(); segna($("#nOcc"), st.occ); } nomeAuto(); }
     function scegliCol(n, hx) { st.colore = n; st.hex = hx; segna($("#nCol"), [n]); $("#nColNome").textContent = cap(n); nomeAuto(); }
     $("#nCat").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (b) scegliCat(b.dataset.v); });
+    $("#nTipo").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (!b) return; st.tipo = b.dataset.v; segna($("#nTipo"), [st.tipo]); nomeAuto(); });
     $("#nCol").addEventListener("click", function (e) { var b = e.target.closest("[data-v]"); if (b) scegliCol(b.dataset.v, b.dataset.hex); });
     [["#nOcc", "occ"], ["#nSti", "stili"]].forEach(function (x) {
       $(x[0]).addEventListener("click", function (e) {
@@ -643,7 +687,7 @@
       if (!st.cat) { toast("Scegli la categoria del capo."); $("#nCat").scrollIntoView({ block: "center" }); return; }
       if (!st.colore) { toast("Scegli il colore principale."); $("#nCol").scrollIntoView({ block: "center" }); return; }
       if (!st.occ.length) { toast("Scegli almeno un'occasione."); return; }
-      var c = { id: "u" + Date.now(), nome: ($("#nNome").value.trim() || SINGOLARE[st.cat] + " " + st.colore).slice(0, 40), cat: st.cat, forma: FORMA_CAT[st.cat],
+      var c = { id: "u" + Date.now(), nome: ($("#nNome").value.trim() || nomeCapo(st.tipo, st.cat, st.colore)).slice(0, 40), cat: st.cat, tipo: st.tipo, forma: (TIPO[st.tipo] || {}).forma || FORMA_CAT[st.cat],
         hex: st.hex, colore: st.colore, occ: st.occ.slice(), stili: st.stili.length ? st.stili.slice() : ["casual"], caldo: $("#nCaldo").checked, foto: st.foto || null, creato: Date.now() };
       var b = $("#nSalva"); b.disabled = true; b.textContent = "Salvo…";
       (db ? Promise.resolve() : apriDb()).then(function () { return archivio("readwrite", function (s) { return s.put(c); }); }).then(function () {
@@ -657,7 +701,7 @@
     var mio = MIEI.indexOf(c) >= 0;
     var v = foglio(c.nome,
       '<div class="tile" style="aspect-ratio:4/3;margin:12px 0">' + disegno(c) + "</div>" +
-      '<div class="row" style="gap:10px;margin-bottom:8px"><span class="sw" style="width:22px;height:22px;background:' + c.hex + '"></span><b>' + cap(c.colore) + "</b><span class=\"muted small\">· " + (SINGOLARE[c.cat] || c.cat) + "</span></div>" +
+      '<div class="row" style="gap:10px;margin-bottom:8px"><span class="sw" style="width:22px;height:22px;background:' + c.hex + '"></span><b>' + cap(c.colore) + "</b><span class=\"muted small\">· " + nomeTipo(c) + "</span></div>" +
       '<p class="small" style="margin:0 0 4px"><b>Occasioni:</b> ' + c.occ.join(", ") + "</p>" +
       '<p class="small" style="margin:0 0 14px"><b>Stile:</b> ' + c.stili.join(", ") + (c.caldo ? " · da inverno" : "") + "</p>" +
       (mio ? '<button class="btn light full" id="dElimina">🗑️ Togli dall\'armadio</button>' : '<p class="muted small" style="margin:0">Questo è un capo di esempio.</p>'));
