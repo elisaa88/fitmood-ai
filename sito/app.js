@@ -20,11 +20,11 @@
       evita: [["#CDB58F", "beige"], ["#C9A23F", "senape"], ["#E07B39", "arancione"]] }
   };
   var SILHOUETTE = {
-    clessidra: { nome: "Clessidra", frase: "Spalle e fianchi simili, vita ben segnata.", consigli: ["Segna il punto vita: cinture, abiti a portafoglio, giacche avvitate.", "Tessuti morbidi che seguono le linee del corpo.", "Evita i capi molto larghi e senza forma."] },
-    triangolo: { nome: "Triangolo", frase: "Fianchi più ampi delle spalle.", consigli: ["Porta l'attenzione in alto: colli ampi, spalle strutturate, colori chiari sopra.", "Sotto tagli dritti o svasati e colori più scuri.", "Evita tasche e dettagli sui fianchi."] },
-    "triangolo invertito": { nome: "Triangolo invertito", frase: "Spalle più ampie dei fianchi.", consigli: ["Dai volume sotto: pantaloni ampi, gonne svasate, colori chiari.", "Sopra scolli a V, linee semplici e colori più scuri.", "Evita spalline e dettagli sulle spalle."] },
-    rettangolo: { nome: "Rettangolo", frase: "Spalle, vita e fianchi simili.", consigli: ["Crea il punto vita: cinture, giacche avvitate, balze.", "Gioca con strati e tessuti che danno movimento.", "Puoi osare con le proporzioni: corto sopra e ampio sotto, o il contrario."] },
-    ovale: { nome: "Ovale", frase: "Volume concentrato al centro del busto.", consigli: ["Linee verticali e scolli a V che allungano la figura.", "Capi morbidi e fluidi, non aderenti in vita.", "Capispalla lunghi, portati aperti."] }
+    clessidra: { nome: "Clessidra", frase: "Detta anche a X. Spalle e fianchi simili, vita ben segnata.", consigli: ["Segna il punto vita: cinture, abiti a portafoglio, giacche avvitate.", "Tessuti morbidi che seguono le linee del corpo.", "Evita i capi molto larghi e senza forma."] },
+    triangolo: { nome: "Pera", frase: "Detta anche triangolo o A. Fianchi più ampi delle spalle, vita definita.", consigli: ["Porta l'attenzione in alto: colli ampi, spalle strutturate, colori chiari sopra.", "Sotto tagli dritti o svasati e colori più scuri.", "Evita tasche e dettagli sui fianchi."] },
+    "triangolo invertito": { nome: "Triangolo invertito", frase: "Detta anche a V. Spalle più ampie dei fianchi.", consigli: ["Dai volume sotto: pantaloni ampi, gonne svasate, colori chiari.", "Sopra scolli a V, linee semplici e colori più scuri.", "Evita spalline e dettagli sulle spalle."] },
+    rettangolo: { nome: "Rettangolo", frase: "Detta anche a H o banana. Spalle, vita e fianchi simili, vita poco segnata.", consigli: ["Crea il punto vita: cinture, giacche avvitate, balze.", "Gioca con strati e tessuti che danno movimento.", "Puoi osare con le proporzioni: corto sopra e ampio sotto, o il contrario."] },
+    ovale: { nome: "Mela", frase: "Detta anche ovale o O. Volume concentrato al centro del busto e sulla pancia.", consigli: ["Linee verticali e scolli a V che allungano la figura.", "Capi morbidi e fluidi, non aderenti in vita.", "Capispalla lunghi, portati aperti."] }
   };
   var PROFILO = leggi("fitmood.profilo", {});
   var PALETTE = STAGIONI.autunno;
@@ -313,32 +313,46 @@
     },
     profilo: function () {
       var A = PROFILO.armocromia, S = PROFILO.silhouette;
+      var scegli = function (titolo) {
+        return '<p class="eyebrow" style="margin:6px 0 0">' + titolo + '</p><div class="chips" role="group" aria-label="Scegli la tua stagione" style="flex-wrap:wrap">' +
+          ["primavera", "estate", "autunno", "inverno"].map(function (k) {
+            return '<button class="chip" data-stagione="' + k + '" aria-pressed="' + (!!A && A.stagione === k) + '">' + STAGIONI[k].nome + "</button>"; }).join("") + "</div>";
+      };
+      var forme = function (titolo) {
+        return '<p class="eyebrow" style="margin:6px 0 0">' + titolo + '</p><div class="chips" role="group" aria-label="Scegli la tua silhouette" style="flex-wrap:wrap">' +
+          Object.keys(SILHOUETTE).map(function (k) {
+            return '<button class="chip" data-forma="' + k + '" aria-pressed="' + (!!S && S.forma === k) + '">' + SILHOUETTE[k].nome + "</button>"; }).join("") + "</div>";
+      };
       var sw = function (l) { return l.map(function (p) { return '<figure><div class="sw" style="background:' + p[0] + '"></div>' + p[1] + "</figure>"; }).join(""); };
       var armo = A
         ? '<section class="card stack"><div><p class="eyebrow">Armocromia</p><h2>' + PALETTE.nome + '</h2></div><p class="muted small" style="margin:0">' + STAGIONI[A.stagione].frase + "</p>" +
           '<div class="swatches">' + [[A.pelle, "pelle"], [A.capelli, "capelli"], [A.occhi, "occhi"]].filter(function (x) { return x[0]; }).map(function (x) { return '<figure><div class="sw" style="background:' + x[0] + '"></div>' + x[1] + "</figure>"; }).join("") + "</div>" +
-          '<p class="small" style="margin:0">Sottotono <b>' + A.sottotono + "</b> · contrasto <b>" + A.contrasto + "</b></p>" +
+          '<p class="small" style="margin:0">Sottotono <b>' + A.sottotono + "</b> · " + (A.manuale ? "<b>scelta da te</b>" : "contrasto <b>" + A.contrasto + "</b>") + "</p>" +
           '<p class="eyebrow" style="margin:6px 0 0">I tuoi colori</p><div class="swatches">' + sw(PALETTE.colori) + "</div>" +
           '<p class="eyebrow" style="margin:6px 0 0">Da evitare vicino al viso</p><div class="swatches">' + sw(PALETTE.evita) + "</div>" +
-          (A.sicurezza === "bassa" ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Risultato <b>incerto</b>: riprova vicino a una finestra, con luce naturale e senza filtri.</span></div>' : "") +
-          '<p class="muted small" style="margin:0">Risultato indicativo: non sostituisce una consulente d\'immagine.</p>' +
-          '<div class="cols2"><button class="btn light" data-az="viso-cam">📸 Rifai</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div></section>'
+          (!A.manuale && A.sicurezza === "bassa" ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Risultato <b>incerto</b>: riprova vicino a una finestra, con luce naturale e senza filtri.</span></div>' : "") +
+          (A.manuale ? "" : '<p class="muted small" style="margin:0">Risultato indicativo: non sostituisce una consulente d\'immagine.</p>') +
+          scegli("Cambia stagione") +
+          '<div class="cols2"><button class="btn light" data-az="viso-cam">📸 ' + (A.manuale ? "Selfie" : "Rifai") + '</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div></section>'
         : '<section class="card stack"><div><p class="eyebrow">Armocromia</p><h2>Scopri la tua palette</h2></div>' +
           '<p class="muted small" style="margin:0">Fai un selfie: l\'app guarda pelle, occhi e capelli e trova la tua stagione e i colori che ti valorizzano.</p>' +
           '<ul class="why"><li>Luce naturale, vicino a una finestra (niente lampade gialle).</li><li>Senza filtri e con poco trucco.</li><li>Viso dritto, capelli visibili.</li></ul>' +
-          '<div class="cols2"><button class="btn" data-az="viso-cam">📸 Fai un selfie</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div></section>';
+          '<div class="cols2"><button class="btn" data-az="viso-cam">📸 Fai un selfie</button><button class="btn light" data-az="viso-gal">Dalla galleria</button></div>' +
+          scegli("La conosci già? Sceglila tu") + "</section>";
       var sil = S
         ? '<section class="card stack"><div><p class="eyebrow">Silhouette</p><h2>' + SILHOUETTE[S.forma].nome + '</h2></div><p class="muted small" style="margin:0">' + SILHOUETTE[S.forma].frase + "</p>" +
-          '<div class="stack" style="gap:8px" aria-label="Proporzioni misurate">' + [["Spalle", S.spalle], ["Vita", S.vita], ["Fianchi", S.fianchi]].map(function (x) {
+          (S.manuale ? '<p class="small" style="margin:0"><b>Scelta da te</b></p>' : '<div class="stack" style="gap:8px" aria-label="Proporzioni misurate">' + [["Spalle", S.spalle], ["Vita", S.vita], ["Fianchi", S.fianchi]].map(function (x) {
             return '<div class="row small" style="gap:10px"><span style="width:60px">' + x[0] + '</span><span style="flex:1;height:10px;border-radius:99px;background:var(--soft);overflow:hidden"><span style="display:block;height:100%;width:' + x[1] + '%;background:var(--sage)"></span></span><span class="muted" style="width:38px;text-align:right">' + x[1] + "</span></div>";
-          }).join("") + "</div>" +
+          }).join("") + "</div>") +
           '<ul class="why">' + SILHOUETTE[S.forma].consigli.map(function (c) { return "<li>" + c + "</li>"; }).join("") + "</ul>" +
-          '<p class="muted small" style="margin:0">Risultato indicativo: dipende molto dalla foto e dai vestiti che indossi.</p>' +
-          '<div class="cols2"><button class="btn light" data-az="corpo-cam">📷 Rifai</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div></section>'
+          (S.manuale ? "" : '<p class="muted small" style="margin:0">Risultato indicativo: dipende molto dalla foto e dai vestiti che indossi.</p>') +
+          forme("Cambia silhouette") +
+          '<div class="cols2"><button class="btn light" data-az="corpo-cam">📷 ' + (S.manuale ? "Foto" : "Rifai") + '</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div></section>'
         : '<section class="card stack"><div><p class="eyebrow">Silhouette</p><h2>Scopri la tua silhouette</h2></div>' +
           '<p class="muted small" style="margin:0">Una foto intera: l\'app misura le proporzioni di spalle, vita e fianchi e ti consiglia tagli e vestibilità.</p>' +
           '<ul class="why"><li>In piedi, di fronte, dalla testa almeno alle ginocchia.</li><li>Abiti aderenti e braccia un po\' staccate dal corpo.</li><li>Sfondo semplice. Puoi usare l\'autoscatto o fartela scattare.</li></ul>' +
-          '<div class="cols2"><button class="btn" data-az="corpo-cam">📷 Scatta</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div></section>';
+          '<div class="cols2"><button class="btn" data-az="corpo-cam">📷 Scatta</button><button class="btn light" data-az="corpo-gal">Dalla galleria</button></div>' +
+          forme("La conosci già? Sceglila tu") + "</section>";
       return '<header class="top"><div><p class="eyebrow">Profilo</p><h1>Il tuo stile</h1></div></header><div class="stack">' + armo + sil +
         '<section class="card stack"><div><p class="eyebrow">Misure · facoltative</p></div><div class="cols2">' +
         '<label class="field">Altezza (cm)<input inputmode="numeric" placeholder="165"></label><label class="field">Taglia<select><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></label></div></section>' +
@@ -762,6 +776,17 @@
     if (t.dataset.cat !== undefined) { STATO.cat = t.dataset.cat; mostra(); return; }
     if (t.dataset.occ) { STATO.occ = t.dataset.occ; mostra(); return; }
     if (t.dataset.stile) { STATO.stile = t.dataset.stile; mostra(); return; }
+    if (t.dataset.stagione) {
+      var k = t.dataset.stagione;
+      PROFILO.armocromia = { stagione: k, sottotono: k === "primavera" || k === "autunno" ? "caldo" : "freddo", manuale: true };
+      PROFILO.quando = Date.now(); scrivi("fitmood.profilo", PROFILO); aggiornaPalette(); mostra();
+      toast("La tua stagione: " + STAGIONI[k].nome); return;
+    }
+    if (t.dataset.forma) {
+      PROFILO.silhouette = { forma: t.dataset.forma, manuale: true };
+      PROFILO.quando = Date.now(); scrivi("fitmood.profilo", PROFILO); mostra();
+      toast("La tua silhouette: " + SILHOUETTE[t.dataset.forma].nome); return;
+    }
     if (t.dataset.sez) { STATO.pagina = "outfit"; STATO.sez = t.dataset.sez; mostra(); window.scrollTo(0, 0); return; }
     if (t.dataset.capo) { dettaglio(capo(t.dataset.capo)); return; }
     switch (t.dataset.az) {
