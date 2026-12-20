@@ -1,21 +1,98 @@
-name: Pubblicazione del sito
-# A ogni modifica della cartella sito/ mette online il sito su GitHub Pages.
+name: Prove e pubblicazione del sito
+# A ogni modifica del sito o delle prove (e ogni notte):
+#   1) "prove": fa girare le prove di Elisa (tester/: Cucumber + Playwright, scenari Gherkin in tester/features/).
+#      A ogni modifica girano solo le batterie toccate (tester/impatto.js + tester/batterie.json) più le prove "fumo";
+#      ogni notte e quando lo lanci a mano (Actions → Run workflow) girano tutte.
+#      Open-Meteo non viene mai chiamato: il meteo nelle prove è finto.
+#   2) "dashboard": crea la pagina dei risultati (sito/prove/) con lo storico degli ultimi 7 giorni.
+#   3) "pubblica": mette online il sito insieme alla dashboard, ANCHE se qualche prova fallisce.
+#   4) "semaforo": diventa rosso su GitHub se qualche prova è fallita.
 on:
   push:
     branches: [main]
-    paths: ["sito/**", ".github/workflows/sito.yml"]
+    paths: ["sito/**", "tester/**", ".github/workflows/sito.yml"]
   workflow_dispatch:
+  schedule:
+    - cron: "23 1 * * *"   # ogni notte (verso le 2-3 in Italia): giro completo
 permissions:
   contents: read
   pages: write
   id-token: write
 concurrency: { group: pages, cancel-in-progress: true }
 jobs:
+  prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: tester } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tester/package-lock.json }
+      - name: Installa Playwright, Cucumber e Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Scegli le batterie da far girare
+        run: |
+          if [ "${{ github.event_name }}" = "push" ]; then
+            node impatto.js "${{ github.event.before }}" "${{ github.sha }}" > impatto.json
+          else
+            node impatto.js "" "" > impatto.json
+          fi
+          node -e 'const i=require("./impatto.json");console.log(i.tutte?"Giro completo":"Batterie: "+(i.batterie.join(", ")||"solo prove fumo"));i.motivi.forEach(m=>console.log(" - "+m))'
+          echo "PROVE=$(node -e 'const i=require("./impatto.json");console.log(i.tutte?"":i.prove.join(","))')" >> "$GITHUB_ENV"
+      - name: Fai girare le prove
+        id: prove
+        continue-on-error: true
+        run: node esegui-bdd.js 2>&1 | tee risultato.txt
+      - name: Metti da parte i risultati per la dashboard
+        if: always()
+        run: |
+          if [ ! -f risultati.json ]; then echo '{"data":"","totale":1,"superate":0,"fallite":1,"prove":[{"id":"AVVIO","descrizione":"Le prove non sono partite","requisiti":[],"esito":"fallita","dettaglio":"Guarda il registro su GitHub","ms":0}]}' > risultati.json; fi
+          mkdir -p ../grezzi && cp risultati.json impatto.json ../grezzi/ 2>/dev/null; cp risultato.txt cucumber.json ../grezzi/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: risultati-prove, path: grezzi, retention-days: 7 }
+  dashboard:
+    needs: prove
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      fallite: ${{ steps.esito.outputs.fallite }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: tester/package-lock.json }
+      - name: Installa le librerie (servono a leggere i file .feature)
+        working-directory: tester
+        run: npm ci
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: risultati-prove, path: grezzi }
+      - name: Crea la dashboard
+        id: esito
+        run: |
+          mkdir -p grezzi
+          if [ ! -f grezzi/risultati.json ]; then echo '{"data":"","totale":1,"superate":0,"fallite":1,"prove":[{"id":"AVVIO","descrizione":"Le prove non sono partite","requisiti":[],"esito":"fallita","dettaglio":"Guarda il registro su GitHub","ms":0}]}' > grezzi/risultati.json; fi
+          [ -f grezzi/impatto.json ] || echo '{"tutte":true,"batterie":[],"motivi":[]}' > grezzi/impatto.json
+          # storico delle esecuzioni precedenti (dalla dashboard già pubblicata), se c'è
+          curl -fsSL https://elisaa88.github.io/fitmood-ai/prove/storia.json -o storia.json || echo "[]" > storia.json
+          node tester/dashboard.js grezzi/risultati.json storia.json prove-out "$GITHUB_SHA" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" grezzi/impatto.json
+          cp grezzi/risultato.txt prove-out/ 2>/dev/null || true
+          echo "fallite=$(node -e 'const r=require("./grezzi/risultati.json");const p=r.prove||[];const f=p.filter(x=>x.esito==="fallita").length;console.log(p.length?f:1)')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: { name: dashboard-prove, path: prove-out, retention-days: 7 }
   pubblica:
+    needs: dashboard
+    if: always()
     runs-on: ubuntu-latest
     environment: { name: github-pages, url: "${{ steps.d.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: dashboard-prove, path: sito/prove }
       - uses: actions/configure-pages@v5
       - name: Versione dei file (così i telefoni scaricano sempre l'ultima)
         run: sed -i "s/__V__/${GITHUB_SHA::7}/g" sito/index.html
@@ -23,3 +100,12 @@ jobs:
         with: { path: sito }
       - id: d
         uses: actions/deploy-pages@v4
+  semaforo:
+    # rosso su GitHub se qualche prova è fallita (il sito è comunque pubblicato)
+    needs: [dashboard, pubblica]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "Prove fallite: ${{ needs.dashboard.outputs.fallite }}"
+          test "${{ needs.dashboard.outputs.fallite }}" = "0"

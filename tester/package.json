@@ -1,0 +1,17 @@
+{
+  "name": "fitmood-ai-prove",
+  "private": true,
+  "description": "Prove automatiche di FitMood AI: batterie BDD in Gherkin (Cucumber-JS) eseguite con Playwright",
+  "scripts": {
+    "test": "node esegui-bdd.js",
+    "test:fumo": "node esegui-bdd.js --tag @fumo",
+    "test:vedi": "node esegui-bdd.js --vedi"
+  },
+  "devDependencies": {
+    "@cucumber/cucumber": "13.3.0",
+    "playwright": "1.63.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

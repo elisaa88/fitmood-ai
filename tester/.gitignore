@@ -1,0 +1,7 @@
+# file creati dalle prove (non si salvano su GitHub)
+node_modules/
+risultati.json
+cucumber.json
+risultato.txt
+impatto.json
+prove-out/

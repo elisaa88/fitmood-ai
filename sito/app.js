@@ -150,7 +150,7 @@
     if (!Array.isArray(c.occ) || !c.occ.length) c.occ = OCC_BASE[c.cat].slice();
     if (!Array.isArray(c.stili) || !c.stili.length) c.stili = ["casual"];
     if (!/^#[0-9A-Fa-f]{6}$/.test(c.hex || "")) c.hex = "#9A9A9A";
-    if (!c.colore) c.colore = "grigio";
+    if (typeof c.colore !== "string" || !/^[a-zà-ù ]{1,20}$/i.test(c.colore)) c.colore = "grigio";   // solo nomi di colore veri
     if (!c.nome) c.nome = nomeCapo(c.tipo, c.cat, c.colore);
     if (typeof c.creato !== "number") c.creato = 0;
     return c;
@@ -382,7 +382,7 @@
           '<button class="btn light full" data-az="look-foto">📸 Rifai la foto del look</button></section>'
         : o ? '<section class="card stack"><div class="row between"><div><p class="eyebrow">Outfit del giorno</p><h2>' + (o.allargato ? "Con quello che hai" : "Lavoro, classico") + "</h2></div></div>" +
           look(o.capi, true) +
-          '<ul class="why">' + perche(o.capi, o.allargato ? "un giorno qualunque" : "lavoro", METEO.gradi).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
+          '<ul class="why">' + perche(o.capi, o.allargato ? "un giorno qualunque" : "lavoro", METEO.gradi).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
           '<div class="cols2"><button class="btn light" data-az="altro">↻ Un altro</button><button class="btn" data-az="indossato">Lo indosso</button></div>' +
           '<button class="btn light full" data-az="look-foto">📸 Ti sei già vestita? Fotografa il look</button></section>'
         : '<section class="card stack"><p class="eyebrow">Outfit del giorno</p><h2>Ancora pochi capi</h2><p class="muted small" style="margin:0">Aggiungi almeno un top e un paio di pantaloni (o una gonna) per ricevere il primo outfit.</p>' +
@@ -425,7 +425,7 @@
         (lista.length && lista[0].allargato ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Per questa occasione hai ancora pochi capi: ti propongo comunque qualcosa con quello che hai.</span></div>' : "") +
         (lista.length ? lista.slice(0, 3).map(function (o, i) {
           return '<section class="card stack"><div class="row between"><h3>Proposta ' + (i + 1) + '</h3><button class="chip" data-az="salva" data-i="' + i + '" aria-pressed="' + preferito(o.capi) + '">' + (preferito(o.capi) ? "♥ Salvato" : "♡ Salva") + "</button></div>" + look(o.capi, true) +
-            '<ul class="why">' + perche(o.capi, STATO.occ, METEO.gradi).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
+            '<ul class="why">' + perche(o.capi, STATO.occ, METEO.gradi).map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ul>" +
             '<button class="btn light full" data-az="prova">Prova virtuale <span class="fase">Fase 4</span></button></section>';
         }).join("") : '<div class="card">Nel tuo armadio mancano capi per questa occasione. <b>Shopping intelligente</b> ti suggerirà cosa aggiungere (Fase 4).</div>') + "</div>";
     },
@@ -710,11 +710,11 @@
   }
 
   /* scheda del nuovo capo: con la foto l'app propone categoria e colore, l'utente controlla e salva */
-  /* foto del capo rimpicciolita (lato lungo 900 px) su un canvas: pesa poco e perde i dati nascosti, come la posizione GPS */
+  /* foto del capo rimpicciolita (lato lungo 640 px) su un canvas: pesa poco e perde i dati nascosti, come la posizione GPS */
   function riduciFoto(file) {
     return (window.createImageBitmap ? createImageBitmap(file, { imageOrientation: "from-image" }) : Promise.reject(new Error("no")))
       .then(function (img) {
-        var k = Math.min(1, 900 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+        var k = Math.min(1, 640 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
         cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); img.close && img.close();
         return new Promise(function (ok, ko) { cv.toBlob(function (b) { cv.width = 0; b ? ok(b) : ko(new Error("foto")); }, "image/jpeg", 0.85); });
@@ -825,7 +825,7 @@
     // 1) tutto quello che l'app ha salvato in localStorage (anche la città, che può contenere la posizione)
     try { Object.keys(localStorage).filter(function (k) { return k.indexOf("fitmood.") === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
     MIEI.forEach(function (c) { if (c.url) URL.revokeObjectURL(c.url); }); MIEI = [];
-    PROFILO = {}; LOOKS = []; aggiornaPalette();
+    PROFILO = {}; LOOKS = []; PREFERITI = []; aggiornaPalette();
     METEO = { citta: CITTA_BASE.nome, gradi: 15, cielo: "Meteo non ancora disponibile", icona: "🌤️", vero: false };
     // 2) l'archivio dei capi: si cancella del tutto (funziona anche se non era aperto)
     if (db) { try { db.close(); } catch (e) {} db = null; }

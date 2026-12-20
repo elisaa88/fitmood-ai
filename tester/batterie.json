@@ -1,0 +1,52 @@
+{
+ "_leggimi": "Batterie di prove per funzionalità. Ogni file .feature ha il tag della sua batteria (es. @armadio): numeri di prova, fumo e manuali si leggono dai tag (catalogo.js). 'codice': sezioni di sito/app.js (righe '/* ---------- nome ---------- */') → batterie ('*' = tutte). 'file': altri file → batterie ('*' = tutte, [] = nessuna prova).",
+ "batterie": {
+  "avvio": { "nome": "🚪 Avvio" },
+  "armadio": { "nome": "👗 Armadio" },
+  "outfit": { "nome": "✨ Outfit" },
+  "meteo-valigia": { "nome": "🌤️ Meteo e valigia" },
+  "profilo": { "nome": "🎨 Profilo" },
+  "privacy": { "nome": "🔒 Privacy" },
+  "ai": { "nome": "🤖 AI nel telefono" }
+ },
+ "codice": {
+  "inizio": "*",
+  "dati di esempio": "*",
+  "archivio sul telefono": ["armadio", "privacy", "ai", "avvio"],
+  "meteo vero": ["meteo-valigia", "outfit"],
+  "disegni dei capi": ["armadio", "outfit", "avvio"],
+  "piccoli aiuti": "*",
+  "il \"motore\" degli outfit": ["outfit", "meteo-valigia", "armadio", "profilo"],
+  "schermate": "*",
+  "Fase 3: selfie": ["profilo", "ai"],
+  "il foglio \"Aggiungi\"": ["armadio", "ai"],
+  "Fase 3: video": ["ai", "armadio", "privacy"],
+  "copia di sicurezza": ["privacy", "meteo-valigia"],
+  "navigazione": "*"
+ },
+ "file": [
+  { "percorso": "sito/app.js", "batterie": "*" },
+  { "percorso": "sito/index.html", "batterie": "*" },
+  { "percorso": "sito/ai.js", "batterie": ["ai"] },
+  { "percorso": "sito/ai/", "batterie": ["ai"] },
+  { "percorso": "sito/fonts/", "batterie": ["avvio"] },
+  { "percorso": "sito/", "batterie": "*" },
+  { "percorso": "tester/features/avvio.feature", "batterie": ["avvio"] },
+  { "percorso": "tester/features/armadio.feature", "batterie": ["armadio"] },
+  { "percorso": "tester/features/outfit.feature", "batterie": ["outfit"] },
+  { "percorso": "tester/features/meteo-valigia.feature", "batterie": ["meteo-valigia"] },
+  { "percorso": "tester/features/profilo.feature", "batterie": ["profilo"] },
+  { "percorso": "tester/features/privacy.feature", "batterie": ["privacy"] },
+  { "percorso": "tester/features/ai.feature", "batterie": ["ai"] },
+  { "percorso": "tester/steps/ai.steps.js", "batterie": ["ai"] },
+  { "percorso": "tester/steps/meteo.steps.js", "batterie": ["meteo-valigia"] },
+  { "percorso": "tester/steps/profilo.steps.js", "batterie": ["profilo", "privacy"] },
+  { "percorso": "tester/steps/outfit.steps.js", "batterie": ["outfit", "avvio", "ai"] },
+  { "percorso": "tester/steps/", "batterie": "*" },
+  { "percorso": "tester/dati/", "batterie": ["ai"] },
+  { "percorso": "tester/dashboard.js", "batterie": [] },
+  { "percorso": "tester/README.md", "batterie": [] },
+  { "percorso": "tester/", "batterie": "*" },
+  { "percorso": ".github/workflows/", "batterie": "*" }
+ ]
+}
