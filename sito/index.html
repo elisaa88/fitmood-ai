@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FitMood AI</title>
+<meta name="theme-color" content="#F7F4EE">
+<meta name="description" content="Il tuo armadio. Infiniti outfit. Prototipo di FitMood AI.">
+<style>
+@font-face{font-family:Fraunces;src:url(fonts/fraunces-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Fraunces;src:url(fonts/fraunces-latin-400-italic.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:Fraunces;src:url(fonts/fraunces-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Fraunces;src:url(fonts/fraunces-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope-latin-400-normal.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope-latin-500-normal.woff2) format("woff2");font-weight:500;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope-latin-600-normal.woff2) format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Manrope;src:url(fonts/manrope-latin-700-normal.woff2) format("woff2");font-weight:700;font-display:swap}
+:root{--ink:#181818;--paper:#F7F4EE;--sand:#D9C3A8;--sage:#A3AA97;--white:#FFFFFF;--muted:#6E6A63;--line:#E6DED2;--soft:#EFE9DF;
+  --r:22px;--shadow:0 1px 2px rgba(24,24,24,.04),0 8px 24px rgba(24,24,24,.06)}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.5 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h1,h2,h3{font-family:Fraunces,Georgia,serif;font-weight:500;letter-spacing:-.01em;margin:0}
+h1{font-size:30px;line-height:1.15}
+h2{font-size:22px}
+h3{font-size:18px}
+.eyebrow{font-size:11px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+.small{font-size:14px}
+main{max-width:560px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 20px 120px}
+header.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}
+.logo{font-family:Fraunces,serif;font-size:20px;font-weight:600;letter-spacing:-.02em}
+.logo i{font-style:italic;font-weight:400;color:var(--muted)}
+.proto{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;background:var(--white);border:1px solid var(--line);border-radius:99px;padding:5px 10px;color:var(--muted)}
+.card{background:var(--white);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow)}
+.stack{display:flex;flex-direction:column;gap:16px}
+.row{display:flex;gap:10px;align-items:center}
+.between{justify-content:space-between}
+.btn{border:0;border-radius:99px;padding:14px 20px;font-weight:700;background:var(--ink);color:var(--paper);display:inline-flex;gap:8px;align-items:center;justify-content:center;min-height:48px}
+.btn.light{background:var(--white);color:var(--ink);border:1px solid var(--line)}
+.btn.full{width:100%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;border:1px solid var(--line);background:var(--white);border-radius:99px;padding:9px 14px;font-weight:600;font-size:14px;min-height:40px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+/* capi */
+.tile{background:var(--soft);border-radius:18px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.tile svg{width:74%;height:74%}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:480px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.item{background:none;border:0;padding:0;text-align:left}
+.item b{display:block;font-weight:600;font-size:14px;margin-top:8px;line-height:1.3}
+.item span{font-size:12px;color:var(--muted)}
+.look{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.look .tile:first-child{grid-row:span 2;grid-column:span 2;aspect-ratio:auto}
+.swatches.mini{flex-wrap:nowrap;gap:6px}
+.why{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.why li{display:flex;gap:10px;font-size:14px}
+.why li:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--sage);margin-top:8px}
+.meteo{display:flex;align-items:center;gap:14px}
+.meteo .gradi{font-family:Fraunces,serif;font-size:40px;line-height:1}
+.sw{width:38px;height:38px;border-radius:50%;border:1px solid rgba(24,24,24,.08)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px}
+.swatches figure{margin:0;text-align:center;font-size:11px;color:var(--muted);width:52px}
+.swatches figure .sw{margin:0 auto 4px}
+.avatar{width:84px;height:84px;border-radius:50%;background:var(--soft);display:flex;align-items:center;justify-content:center;font-family:Fraunces,serif;font-size:30px;border:1px solid var(--line)}
+.field{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+.field input,.field select{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--paper);min-height:48px;font-weight:500}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--soft);border-radius:16px;padding:12px 14px;font-size:14px}
+.day{display:flex;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.day:first-child{border-top:0}
+.day .mini{display:flex;gap:4px}
+.day .mini .tile{width:46px;border-radius:12px}
+/* barra in basso */
+nav.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.92);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:10}
+nav.bar .in{max-width:560px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);align-items:end}
+nav.bar button{background:none;border:0;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;color:var(--muted);padding:6px 0;min-height:48px}
+nav.bar button[aria-current=page]{color:var(--ink)}
+nav.bar svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+nav.bar .plus{width:56px;height:56px;margin:-22px auto 0;border-radius:50%;background:var(--ink);color:var(--paper);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 20px rgba(24,24,24,.25)}
+nav.bar .plus svg{stroke:var(--paper)}
+/* foglio e avvisi */
+.velo{position:fixed;inset:0;background:rgba(24,24,24,.35);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.foglio{background:var(--paper);width:100%;max-width:560px;border-radius:26px 26px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+.opz{display:flex;gap:14px;align-items:center;width:100%;text-align:left;background:var(--white);border:1px solid var(--line);border-radius:18px;padding:14px;margin-top:10px}
+.opz .ic{width:44px;height:44px;border-radius:14px;background:var(--soft);display:flex;align-items:center;justify-content:center;font-size:20px;flex:none}
+.opz small{display:block;color:var(--muted);font-size:13px}
+.fase{font-size:11px;font-weight:700;background:var(--sand);border-radius:99px;padding:2px 8px;margin-left:6px;vertical-align:middle}
+#toast{position:fixed;left:50%;bottom:100px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:12px 18px;border-radius:14px;font-size:14px;font-weight:600;z-index:30;max-width:90vw;text-align:center}
+.benvenuto{min-height:100vh;display:flex;flex-direction:column;justify-content:space-between;padding:calc(40px + env(safe-area-inset-top)) 24px calc(32px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto}
+.benvenuto h1{font-size:44px;line-height:1.05}
+.benvenuto .mosaico{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:28px 0}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<script src="app.js?v=__V__"></script>
+</body>
+</html>
