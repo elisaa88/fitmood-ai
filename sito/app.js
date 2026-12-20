@@ -26,8 +26,30 @@
     rettangolo: { nome: "Rettangolo", frase: "Detta anche a H o banana. Spalle, vita e fianchi simili, vita poco segnata.", consigli: ["Crea il punto vita: cinture, giacche avvitate, balze.", "Gioca con strati e tessuti che danno movimento.", "Puoi osare con le proporzioni: corto sopra e ampio sotto, o il contrario."] },
     ovale: { nome: "Mela", frase: "Detta anche ovale o O. Volume concentrato al centro del busto e sulla pancia.", consigli: ["Linee verticali e scolli a V che allungano la figura.", "Capi morbidi e fluidi, non aderenti in vita.", "Capispalla lunghi, portati aperti."] }
   };
+  /* stessa versione per app.js e ai.js: dopo un aggiornamento il telefono non mescola file vecchi e nuovi */
+  var VERSIONE = (function () { try { return new URL(document.currentScript.src).searchParams.get("v") || ""; } catch (e) { return ""; } })();
+  var AI_URL = "./ai.js" + (VERSIONE && VERSIONE !== "__V__" ? "?v=" + VERSIONE : "");
+  /* una sola analisi alla volta (due insieme possono esaurire la memoria del telefono) */
+  var OCCUPATA = false;
+  function conAI(fare) {
+    if (OCCUPATA) { toast("Sto già analizzando una foto o un video: aspetta un momento."); return Promise.reject({ occupata: true }); }
+    OCCUPATA = true;
+    return import(AI_URL).then(fare).then(function (r) { OCCUPATA = false; return r; }, function (e) { OCCUPATA = false; throw e; });
+  }
+  /* messaggio d'errore chiaro per le analisi */
+  function erroreAnalisi(e) {
+    var n = e && e.name || "", m = e && e.message || "";
+    if (m === "tempo") return "La connessione è lenta e l'AI non si è caricata. Riprova, meglio con il Wi-Fi.";
+    if (n === "InvalidStateError" || n === "EncodingError" || n === "NotSupportedError") return "Non riesco a leggere questa foto: prova con una foto normale (JPG) o fanne un'altra.";
+    if (n === "RangeError" || /memory|memoria/i.test(m)) return "Il telefono ha poca memoria libera: chiudi altre app e riprova.";
+    return "Non sono riuscita ad analizzare qui. Controlla la connessione (la prima volta serve per preparare l'AI) e riprova.";
+  }
   var PROFILO = leggi("fitmood.profilo", {});
+  if (!PROFILO || typeof PROFILO !== "object") PROFILO = {};
   var PALETTE = STAGIONI.autunno;
+  /* risultati salvati da una versione diversa (stagione o forma che non esiste più): si scartano */
+  if (PROFILO.armocromia && !STAGIONI[PROFILO.armocromia.stagione]) delete PROFILO.armocromia;
+  if (PROFILO.silhouette && !SILHOUETTE[PROFILO.silhouette.forma]) delete PROFILO.silhouette;
   function aggiornaPalette() { PALETTE = STAGIONI[PROFILO.armocromia && PROFILO.armocromia.stagione] || STAGIONI.autunno; }
   aggiornaPalette();
   var ESEMPI = [
@@ -119,10 +141,33 @@
       tx.oncomplete = function () { ok(r && r.result); }; tx.onerror = tx.onabort = function () { ko(tx.error); };
     });
   }
+  /* capi salvati da versioni vecchie: si completano i campi mancanti, così la pagina non va mai in errore */
+  function normalizza(c) {
+    if (!c || !c.id) return null;
+    if (!FORMA_CAT[c.cat]) c.cat = "top";
+    if (!c.tipo || !TIPO[c.tipo]) c.tipo = TIPO_BASE[c.cat];
+    if (!FORME[c.forma]) c.forma = TIPO[c.tipo].forma;
+    if (!Array.isArray(c.occ) || !c.occ.length) c.occ = OCC_BASE[c.cat].slice();
+    if (!Array.isArray(c.stili) || !c.stili.length) c.stili = ["casual"];
+    if (!/^#[0-9A-Fa-f]{6}$/.test(c.hex || "")) c.hex = "#9A9A9A";
+    if (!c.colore) c.colore = "grigio";
+    if (!c.nome) c.nome = nomeCapo(c.tipo, c.cat, c.colore);
+    if (typeof c.creato !== "number") c.creato = 0;
+    return c;
+  }
+  /* chiede al telefono di non cancellare l'armadio quando serve spazio (soprattutto iPhone) */
+  function proteggiDati() { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(function () {}); } catch (e) {} }
+  /* messaggi d'errore chiari: spazio pieno, incognito, formato della foto */
+  function erroreSalva(e) {
+    var n = e && e.name || "";
+    if (!window.indexedDB || n === "InvalidStateError" || n === "SecurityError") return "Questo browser non permette di salvare (forse sei in navigazione in incognito).";
+    if (n === "QuotaExceededError") return "Lo spazio sul telefono è pieno: libera un po' di spazio e riprova.";
+    return "Non riesco a salvare sul telefono: riprova.";
+  }
   function conUrl(c) { if (c.foto && !c.url) c.url = URL.createObjectURL(c.foto); return c; }
   function caricaMiei() {
     return apriDb().then(function () { return archivio("readonly", function (st) { return st.getAll(); }); })
-      .then(function (tutti) { MIEI = (tutti || []).sort(function (a, b) { return a.creato - b.creato; }).map(conUrl); })
+      .then(function (tutti) { MIEI = (tutti || []).map(normalizza).filter(Boolean).sort(function (a, b) { return a.creato - b.creato; }).map(conUrl); })
       .catch(function () { MIEI = []; });
   }
 
@@ -138,7 +183,10 @@
   function cielo(codice) { for (var i = 0; i < CIELO.length; i++) if (codice <= CIELO[i][0]) return CIELO[i]; return CIELO[CIELO.length - 1]; }
   function piove(codice) { return codice >= 51 && codice !== 71 && codice !== 73 && codice !== 75 && codice !== 77; }
   function leggi(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
-  function scrivi(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function scrivi(k, v) {
+    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+    catch (e) { setTimeout(function () { toast("Non riesco a salvare sul telefono: spazio pieno o navigazione in incognito."); }, 0); return false; }
+  }
   function citta() { return leggi("fitmood.citta", CITTA_BASE); }
   function scaricaJson(url) {
     return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
@@ -190,7 +238,7 @@
   };
   function disegno(c) {
     if (c.url) return '<img src="' + c.url + '" alt="' + esc(c.nome) + '">';
-    return '<svg viewBox="0 0 100 100" role="img" aria-label="' + c.nome + '"><path d="' + FORME[c.forma] + '" fill="' + c.hex +
+    return '<svg viewBox="0 0 100 100" role="img" aria-label="' + esc(c.nome) + '"><path d="' + (FORME[c.forma] || FORME.tshirt) + '" fill="' + esc(c.hex) +
       '" stroke="rgba(24,24,24,.22)" stroke-width="1.2" stroke-linejoin="round"/>' + (EXTRA[c.forma] || "") + "</svg>";
   }
 
@@ -208,7 +256,11 @@
 
   /* ---------- il "motore" degli outfit: regole di stile (niente AI a pagamento) ---------- */
   function elenco(a) { return a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " e " + a[a.length - 1]; }
-  function inPalette(c) { return PALETTE.colori.some(function (p) { return p[1] === c.colore; }) || c.colore === "beige" || c.colore === "sabbia"; }
+  /* beige e sabbia vanno bene come neutri, ma non per chi li ha tra i colori da evitare (es. Inverno) */
+  function inPalette(c) {
+    if (PALETTE.evita.some(function (p) { return p[1] === c.colore || (c.colore === "sabbia" && p[1] === "beige"); })) return false;
+    return PALETTE.colori.some(function (p) { return p[1] === c.colore; }) || c.colore === "beige" || c.colore === "sabbia";
+  }
   function neutro(c) { return NEUTRI.indexOf(c.colore) >= 0; }
   function adatto(c, occ) { return c.occ.indexOf(occ) >= 0; }
   function punteggio(capi, stile, gradi) {
@@ -220,9 +272,21 @@
   }
   /* crea gli outfit con i capi dell'armadio. Se manca una categoria (es. niente scarpe) la salta;
      se per quell'occasione non c'è abbastanza, prova con tutti i capi (e lo segnala con "allargato"). */
+  /* gli outfit si ricalcolano solo se cambia qualcosa (armadio, occasione, stile, meteo, palette) */
+  var MEMO = {};
   function outfit(occ, stile, gradi, allargato) {
+    var chiave = [occ, stile, gradi, !!allargato, PALETTE.nome, armadio().length, armadio().map(function (c) { return c.id; }).join(",")].join("|");
+    if (MEMO.chiave !== chiave) { MEMO = { chiave: chiave, r: calcolaOutfit(occ, stile, gradi, allargato) }; }
+    return MEMO.r;
+  }
+  function calcolaOutfit(occ, stile, gradi, allargato) {
     var ok = function (c) { return allargato || adatto(c, occ); };
-    var di = function (cats) { return armadio().filter(function (c) { return cats.indexOf(c.cat) >= 0 && ok(c); }); };
+    // con un armadio grande si tengono i migliori 8 capi per gruppo: le combinazioni restano poche e il telefono non si blocca
+    var di = function (cats) {
+      var l = armadio().filter(function (c) { return cats.indexOf(c.cat) >= 0 && ok(c); });
+      if (l.length <= 8) return l;
+      return l.map(function (c) { return { c: c, p: punteggio([c], stile, gradi) }; }).sort(function (a, b) { return b.p - a.p; }).slice(0, 8).map(function (x) { return x.c; });
+    };
     var tops = di(["top"]), sotto = di(["pantaloni", "gonne"]), scarpe = di(["scarpe"]), spalla = di(["capispalla"]), acc = di(["accessori"]);
     var basi = [];
     tops.forEach(function (t) { sotto.forEach(function (s) { basi.push([t, s]); }); });
@@ -242,7 +306,7 @@
         if (capi.length >= 2) tutti.push({ capi: capi, p: punteggio(capi, stile, gradi), allargato: !!allargato });
       });
     });
-    if (!tutti.length && !allargato) return outfit(occ, stile, gradi, true);
+    if (!tutti.length && !allargato) return calcolaOutfit(occ, stile, gradi, true);
     tutti.sort(function (x, y) { return y.p - x.p; });
     return tutti.slice(0, 5);
   }
@@ -274,6 +338,9 @@
     LOOKS.push({ data: d, ids: ids, foto: !!foto });
     LOOKS = LOOKS.slice(-60); scrivi("fitmood.look", LOOKS);
   }
+  var PREFERITI = leggi("fitmood.preferiti", []);
+  function chiaveOutfit(capi) { return capi.map(function (c) { return c.id; }).join(","); }
+  function preferito(capi) { var k = chiaveOutfit(capi); return PREFERITI.some(function (p) { return p.ids.join(",") === k; }); }
   function lookDiOggi() { var d = oggiData(); var l = LOOKS.filter(function (x) { return x.data === d; })[0]; if (!l) return null; var c = capiDi(l.ids); return c.length ? { capi: c, foto: l.foto } : null; }
   function dataBella(s) { var p = s.split("-"); var d = new Date(+p[0], p[1] - 1, +p[2]); return d.toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }); }
 
@@ -283,6 +350,14 @@
     }).join("") + "</div>";
   }
 
+  function preferiti() {
+    var l = PREFERITI.slice().reverse().map(function (p) { return { p: p, capi: capiDi(p.ids) }; }).filter(function (x) { return x.capi.length; });
+    if (!l.length) return "";
+    return '<section class="card stack"><div><p class="eyebrow">Preferiti</p><h2>Outfit che hai salvato ♥</h2></div>' + l.map(function (x) {
+      return '<div class="stack" style="gap:6px"><b class="small">' + esc(cap(x.p.occ) + ", " + x.p.stile) + '</b><div class="row" style="gap:8px">' +
+        x.capi.slice(0, 5).map(function (c) { return '<div class="tile" style="width:56px;flex:none">' + disegno(c) + "</div>"; }).join("") + "</div></div>";
+    }).join("") + "</section>";
+  }
   function diario() {
     var voci = LOOKS.slice().reverse().map(function (l) { return { data: l.data, capi: capiDi(l.ids) }; }).filter(function (l) { return l.capi.length; }).slice(0, 14);
     if (!voci.length) return '<section class="card stack"><div><p class="eyebrow">Diario dei look</p><h2>Cosa hai indossato</h2></div><p class="muted small" style="margin:0">Quando tocchi "Lo indosso" o fotografi il tuo look, me lo ricordo qui.</p></section>';
@@ -328,7 +403,7 @@
           return '<button class="chip" data-cat="' + c[0] + '" aria-pressed="' + (STATO.cat === c[0]) + '">' + c[1] + "</button>";
         }).join("") + "</div>" +
         (capi.length ? '<div class="grid" style="margin-top:16px">' + capi.map(function (c) {
-          return '<button class="item" data-capo="' + c.id + '"><div class="tile">' + disegno(c) + "</div><b>" + esc(c.nome) + "</b><span>" + cap(c.colore) + " · " + c.occ.join(", ") + "</span></button>";
+          return '<button class="item" data-capo="' + c.id + '"><div class="tile">' + disegno(c) + "</div><b>" + esc(c.nome) + "</b><span>" + esc(cap(c.colore) + " · " + c.occ.join(", ")) + "</span></button>";
         }).join("") + "</div>" : '<p class="muted" style="margin-top:20px">Nessun capo in questa categoria.</p>');
     },
     outfit: function () {
@@ -341,7 +416,7 @@
         '<label class="field">Dove vai<input id="dove" value="Parigi"></label><label class="field">Quanti giorni<select id="giorni">' +
         [2, 3, 4, 5, 7].map(function (n) { return "<option" + (n === 3 ? " selected" : "") + ">" + n + "</option>"; }).join("") + "</select></label>" +
         '<button class="btn full" data-az="valigia">Prepara la valigia</button><div id="valigia"></div></section></div>';
-      if (sez === "diario") return testa + '<div class="stack">' + diario() + "</div>";
+      if (sez === "diario") return testa + '<div class="stack">' + preferiti() + diario() + "</div>";
       var lista = outfit(STATO.occ, STATO.stile, METEO.gradi);
       return testa + '<div class="stack">' +
         '<div class="chips" role="group" aria-label="Occasione">' + OCCASIONI.map(function (o) { return '<button class="chip" data-occ="' + o + '" aria-pressed="' + (STATO.occ === o) + '">' + cap(o) + "</button>"; }).join("") + "</div>" +
@@ -349,7 +424,7 @@
         '<p class="muted small" style="margin:0">' + METEO.icona + " " + esc(METEO.citta) + ", " + METEO.gradi + "° · " + lista.length + (lista.length === 1 ? " proposta" : " proposte") + (MIEI.length ? " con i capi del tuo armadio" : " con i capi di esempio") + "</p>" +
         (lista.length && lista[0].allargato ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Per questa occasione hai ancora pochi capi: ti propongo comunque qualcosa con quello che hai.</span></div>' : "") +
         (lista.length ? lista.slice(0, 3).map(function (o, i) {
-          return '<section class="card stack"><div class="row between"><h3>Proposta ' + (i + 1) + '</h3><button class="chip" data-az="salva">♡ Salva</button></div>' + look(o.capi, true) +
+          return '<section class="card stack"><div class="row between"><h3>Proposta ' + (i + 1) + '</h3><button class="chip" data-az="salva" data-i="' + i + '" aria-pressed="' + preferito(o.capi) + '">' + (preferito(o.capi) ? "♥ Salvato" : "♡ Salva") + "</button></div>" + look(o.capi, true) +
             '<ul class="why">' + perche(o.capi, STATO.occ, METEO.gradi).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
             '<button class="btn light full" data-az="prova">Prova virtuale <span class="fase">Fase 4</span></button></section>';
         }).join("") : '<div class="card">Nel tuo armadio mancano capi per questa occasione. <b>Shopping intelligente</b> ti suggerirà cosa aggiungere (Fase 4).</div>') + "</div>";
@@ -398,9 +473,17 @@
           forme("La conosci già? Sceglila tu") + "</section>";
       return '<header class="top"><div><p class="eyebrow">Profilo</p><h1>Il tuo stile</h1></div></header><div class="stack">' + armo + sil +
         '<section class="card stack"><div><p class="eyebrow">Misure · facoltative</p></div><div class="cols2">' +
-        '<label class="field">Altezza (cm)<input inputmode="numeric" placeholder="165"></label><label class="field">Taglia<select><option>XS</option><option>S</option><option selected>M</option><option>L</option><option>XL</option></select></label></div></section>' +
+        '<label class="field">Altezza (cm)<input id="pAlt" inputmode="numeric" maxlength="3" placeholder="165" value="' + esc((PROFILO.misure || {}).altezza || "") + '"></label>' +
+        '<label class="field">Taglia<select id="pTag">' + ["", "XS", "S", "M", "L", "XL", "XXL"].map(function (t) {
+          return '<option value="' + t + '"' + (((PROFILO.misure || {}).taglia || "") === t ? " selected" : "") + ">" + (t || "—") + "</option>"; }).join("") + "</select></label></div>" +
+        '<p class="muted small" style="margin:0">Si salvano solo su questo telefono.</p></section>' +
+        '<section class="card stack"><div><p class="eyebrow">Il tuo armadio al sicuro</p><h3>Copia di sicurezza</h3></div>' +
+        '<p class="muted small" style="margin:0">I capi sono salvati solo su questo telefono. Ogni tanto scarica una copia: ti serve se cambi telefono o se il browser cancella i dati.</p>' +
+        '<div class="note small"><span aria-hidden="true">📱</span><span>Su iPhone: tocca <b>Condividi → Aggiungi alla schermata Home</b>. Così Safari non cancella l\'armadio se non apri l\'app per qualche giorno.</span></div>' +
+        '<div class="cols2"><button class="btn light" data-az="esporta">⬇️ Scarica copia</button><button class="btn light" data-az="importa">⬆️ Ripristina</button></div></section>' +
         '<section class="card stack"><div><p class="eyebrow">Privacy</p><h3>I tuoi dati sono tuoi</h3></div>' +
         '<div class="note"><span aria-hidden="true">🔒</span><span>Le foto di te vengono analizzate <b>sul tuo telefono</b> e poi buttate: <b>non vengono salvate</b> né condivise. Restano solo i risultati, e puoi cancellarli quando vuoi.</span></div>' +
+        '<button class="btn light full" data-az="informativa">Leggi l\'informativa privacy</button>' +
         '<button class="btn light full" data-az="cancella">Cancella tutti i miei dati</button></section></div>';
     }
   };
@@ -425,8 +508,9 @@
   function analizzaProfilo(tipo, file) {
     var v = foglio(tipo === "viso" ? "La tua palette" : "La tua silhouette",
       '<p class="note small" role="status" style="margin-top:12px"><span aria-hidden="true">⏳</span><span id="pStato">Analizzo la foto sul telefono… La prima volta preparo l\'AI: può volerci un minuto.</span></p>');
-    import("./ai.js").then(function (ai) {
-      return ai.caricaImmagine(file).then(function (cv) { return tipo === "viso" ? ai.analizzaViso(cv) : ai.analizzaCorpo(cv); });
+    conAI(function (ai) {
+      return ai.caricaImmagine(file).then(function (cv) { return tipo === "viso" ? ai.analizzaViso(cv) : ai.analizzaCorpo(cv); })
+        .then(function (r) { ai.liberaProfilo(); return r; });
     }).then(function (r) {
       if (!document.body.contains(v)) return;
       if (r.errore) { v.querySelector("#pStato").textContent = ERRORI_FOTO[r.errore] || "Non sono riuscita ad analizzare la foto."; return; }
@@ -434,8 +518,9 @@
       PROFILO.quando = Date.now(); scrivi("fitmood.profilo", PROFILO); aggiornaPalette();
       v.remove(); STATO.pagina = "profilo"; mostra();
       toast(tipo === "viso" ? "La tua stagione: " + STAGIONI[r.stagione].nome : "La tua silhouette: " + SILHOUETTE[r.forma].nome);
-    }).catch(function () {
-      if (document.body.contains(v)) v.querySelector("#pStato").textContent = "Non sono riuscita ad analizzare la foto qui: controlla la connessione e riprova.";
+    }).catch(function (e) {
+      if (e && e.occupata) { v.remove(); return; }
+      if (document.body.contains(v)) v.querySelector("#pStato").textContent = erroreAnalisi(e);
     });
   }
 
@@ -444,10 +529,14 @@
     var v = h('<div class="velo" role="dialog" aria-modal="true" aria-label="' + esc(titolo) + '"><div class="foglio"><div class="row between"><h2>' + esc(titolo) + "</h2>" +
       '<button class="chip" data-chiudi aria-label="Chiudi">✕</button></div>' + corpo + "</div></div>").firstChild;
     v.addEventListener("click", function (e) { if (e.target === v || e.target.closest("[data-chiudi]")) v.remove(); });
+    v._pulizia = [];   // cosa liberare quando il foglio si chiude (anteprime delle foto)
     document.body.appendChild(v);
     v.querySelector("[data-chiudi]").focus();
     return v;
   }
+  new MutationObserver(function (cambi) {
+    cambi.forEach(function (c) { c.removedNodes.forEach(function (n) { if (n._pulizia) { n._pulizia.forEach(function (f) { try { f(); } catch (e) {} }); n._pulizia = []; } }); });
+  }).observe(document.body, { childList: true });
   function aggiungi() {
     var v = foglio("Aggiungi al tuo armadio",
       '<button class="opz" data-az="fotocapo"><span class="ic">📷</span><span><b>Scatta una foto</b><small>Appoggia il capo su un fondo chiaro: sfondo, colore e categoria li trova l\'app</small></span></button>' +
@@ -478,7 +567,8 @@
       '<ul class="why" style="margin:12px 0">' +
       "<li>Riprendi <b>un capo alla volta</b>: tienilo al centro, fermo, per <b>2-3 secondi</b>, poi passa al successivo.</li>" +
       "<li>Va benissimo appeso nell'armadio o steso sul letto, con buona luce.</li>" +
-      "<li>Fino a 1 minuto di video. Il video resta sul telefono e non si salva: tengo solo le foto dei capi.</li></ul>" +
+      "<li>Fino a 1 minuto di video. Il video resta sul telefono e non si salva: tengo solo le foto dei capi.</li>" +
+      "<li>Cerca di non inquadrare persone: se lo sfondo non si toglie, la foto del capo resta intera.</li></ul>" +
       '<div class="stack" style="gap:10px"><button class="btn full" data-v="cam">🎥 Registra il video</button><button class="btn light full" data-v="gal">Scegli un video dalla galleria</button></div>');
     v.addEventListener("click", function (e) {
       var b = e.target.closest("[data-v]"); if (!b) return;
@@ -511,7 +601,7 @@
   function analizzaLook(file) {
     var v = foglio("Il tuo look di oggi",
       '<p class="note small" role="status" style="margin-top:12px"><span aria-hidden="true">⏳</span><span id="lStato">Separo i vestiti sul telefono… La prima volta preparo l\'AI: può volerci un minuto.</span></p>');
-    import("./ai.js").then(function (ai) { return ai.caricaImmagine(file).then(ai.analizzaLook); }).then(function (r) {
+    conAI(function (ai) { return ai.caricaImmagine(file).then(ai.analizzaLook).then(function (r) { ai.liberaProfilo(); return r; }); }).then(function (r) {
       if (!document.body.contains(v)) return;
       if (r.errore) { v.querySelector("#lStato").textContent = ERRORI_LOOK[r.errore]; return; }
       v.remove();
@@ -519,7 +609,7 @@
         abbina: true,
         dopo: function (capi, nuovi) { segnaLook(capi.map(function (c) { return c.id; }), true); STATO.pagina = "oggi"; mostra();
           toast(nuovi ? "Look salvato ✓ " + nuovi + (nuovi === 1 ? " capo nuovo aggiunto" : " capi nuovi aggiunti") + " all'armadio" : "Look salvato: me lo ricordo ✓"); } });
-    }).catch(function () { if (document.body.contains(v)) v.querySelector("#lStato").textContent = "Non sono riuscita ad analizzare la foto qui: controlla la connessione e riprova."; });
+    }).catch(function (e) { if (e && e.occupata) { v.remove(); return; } if (document.body.contains(v)) v.querySelector("#lStato").textContent = erroreAnalisi(e); });
   }
   var ERRORI_VIDEO = {
     video: "Non riesco a leggere questo video sul telefono. Prova a registrarlo di nuovo dall'app.",
@@ -531,21 +621,23 @@
       '<p class="note small" role="status" style="margin-top:12px"><span aria-hidden="true">⏳</span><span id="vStato">Preparo l\'AI… La prima volta può volerci un minuto.</span></p>' +
       '<div style="height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:10px"><div id="vBar" style="height:100%;width:0;background:var(--ink);transition:width .2s"></div></div>');
     var stato = function (t, q) { var a = v.querySelector("#vStato"), b = v.querySelector("#vBar"); if (a) a.textContent = t; if (b) b.style.width = Math.round(q * 100) + "%"; };
-    import("./ai.js").then(function (ai) {
+    conAI(function (ai) {
       return ai.prepara().then(function () {
-        return ai.scansionaVideo(file, function (fase, q) { stato(fase === "leggo" ? "Guardo il video…" : "Riconosco i capi…", fase === "leggo" ? q * 0.5 : 0.5 + q * 0.5); });
+        return ai.scansionaVideo(file, function (fase, q) { stato(fase === "leggo" ? "Guardo il video…" : "Riconosco i capi…", fase === "leggo" ? q * 0.5 : 0.5 + q * 0.5); },
+          function () { return !document.body.contains(v); });   // foglio chiuso = scansione annullata
       });
     }).then(function (r) {
-      if (!document.body.contains(v)) return;
+      if (!document.body.contains(v) || r.errore === "annullato") return;
       if (r.errore) { stato(ERRORI_VIDEO[r.errore], 1); return; }
       v.remove(); rivediVideo(r.capi);
-    }).catch(function () { if (document.body.contains(v)) stato("Non sono riuscita ad analizzare il video qui: controlla la connessione e riprova.", 1); });
+    }).catch(function (e) { if (e && e.occupata) { v.remove(); return; } if (document.body.contains(v)) stato(erroreAnalisi(e), 1); });
   }
   function rivediVideo(trovati, opz) {
     opz = opz || {};
     var lista = trovati.map(function (r, i) {
       return { i: i, ok: true, cat: r.categoria || "", tipo: r.categoria ? TIPO_BASE[r.categoria] : "", colore: r.colore, hex: r.hex, foto: r.foto, url: URL.createObjectURL(r.foto) };
     });
+    var liberaAnteprime = function () { lista.forEach(function (c) { URL.revokeObjectURL(c.url); }); };
     /* nel look di oggi: un capo già nell'armadio (stesso tipo, colore molto simile) non si duplica; uno nuovo si aggiunge */
     var rgb = function (h) { return [1, 3, 5].map(function (k) { return parseInt(h.substr(k, 2), 16); }); };
     var simile = function (a, b) { var x = rgb(a), y = rgb(b); return Math.sqrt(Math.pow(x[0] - y[0], 2) + Math.pow(x[1] - y[1], 2) + Math.pow(x[2] - y[2], 2)); };
@@ -575,6 +667,7 @@
       }).join("") + "</div>" +
       '<button class="btn full" id="vSalva" style="margin-top:14px">Aggiungi al mio armadio</button>');
     var $ = function (sel) { return v.querySelector(sel); };
+    v._pulizia.push(liberaAnteprime);
     var conta = function () {
       var sc = lista.filter(function (c) { return c.ok; }), n = sc.length, nuovi = sc.filter(function (c) { return !c.esiste; }).length;
       $("#vSalva").textContent = !n ? "Nessun capo scelto" : opz.abbina ? (nuovi ? "Salva il look (" + nuovi + (nuovi === 1 ? " capo nuovo)" : " capi nuovi)") : "Salva il look") : "Aggiungi " + n + (n === 1 ? " capo" : " capi");
@@ -607,17 +700,26 @@
       (db ? Promise.resolve() : apriDb()).then(function () {
         return archivio("readwrite", function (st) { capi.forEach(function (c) { st.put(c); }); });
       }).then(function () {
-        lista.forEach(function (c) { URL.revokeObjectURL(c.url); });
-        capi.forEach(function (c) { MIEI.push(conUrl(c)); });
+        proteggiDati(); capi.forEach(function (c) { MIEI.push(conUrl(c)); });
         v.remove();
         if (opz.dopo) { opz.dopo(gia.concat(capi), capi.length); return; }
         STATO.pagina = "armadio"; STATO.cat = ""; mostra();
         toast(capi.length === 1 ? "1 capo aggiunto ✓" : capi.length + " capi aggiunti ✓");
-      }).catch(function () { b.disabled = false; conta(); toast("Non riesco a salvare sul telefono: c'è spazio libero?"); });
+      }).catch(function (e) { b.disabled = false; conta(); toast(erroreSalva(e)); });
     });
   }
 
   /* scheda del nuovo capo: con la foto l'app propone categoria e colore, l'utente controlla e salva */
+  /* foto del capo rimpicciolita (lato lungo 900 px) su un canvas: pesa poco e perde i dati nascosti, come la posizione GPS */
+  function riduciFoto(file) {
+    return (window.createImageBitmap ? createImageBitmap(file, { imageOrientation: "from-image" }) : Promise.reject(new Error("no")))
+      .then(function (img) {
+        var k = Math.min(1, 900 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+        cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+        cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height); img.close && img.close();
+        return new Promise(function (ok, ko) { cv.toBlob(function (b) { cv.width = 0; b ? ok(b) : ko(new Error("foto")); }, "image/jpeg", 0.85); });
+      });
+  }
   function schedaCapo(file) {
     var NOMI_COL = [["bianco", "#F4F3EF"], ["crema", "#E8DCC4"], ["beige", "#CDB58F"], ["sabbia", "#D9C3A8"], ["cammello", "#C19A6B"], ["cuoio", "#8A5A3B"], ["marrone", "#6B4A33"],
       ["cioccolato", "#45301F"], ["grigio", "#9A9A9A"], ["antracite", "#4A4A4A"], ["nero", "#1C1C1C"], ["blu notte", "#24324A"], ["blu", "#2F55A4"], ["denim", "#4A6A8C"],
@@ -660,27 +762,29 @@
     $("#nNome").addEventListener("input", function () { st.nomeToccato = true; });
     if (!st.stili.length) { st.stili = ["casual"]; segna($("#nSti"), st.stili); }
 
+    if (anteprima) v._pulizia.push(function () { URL.revokeObjectURL(anteprima); });
     if (file) {
-      st.foto = file;
-      import("./ai.js").then(function (ai) {
-        return ai.caricaImmagine(file).then(function (cv) {
-          // senza AI la foto viene comunque rimpicciolita, così l'archivio resta leggero
-          cv.toBlob(function (b) { if (b && st.foto === file) st.foto = b; }, "image/jpeg", 0.85);
-          return ai.analizza(cv);
-        });
+      // la foto originale non si salva mai: si salva la versione ridotta (o il ritaglio dell'AI)
+      var bSalva = $("#nSalva"); bSalva.disabled = true; bSalva.textContent = "Preparo la foto…";
+      riduciFoto(file).then(function (b) { if (!st.foto) st.foto = b; })
+        .catch(function () { $("#nStato").innerHTML = '<span aria-hidden="true">ℹ️</span><span>Non riesco a leggere questa foto: il capo si salva senza foto. Prova con una foto JPG.</span>'; })
+        .then(function () { bSalva.disabled = false; bSalva.textContent = "Salva nel mio armadio"; });
+      conAI(function (ai) {
+        return ai.caricaImmagine(file).then(function (cv) { return ai.analizza(cv); });
       }).then(function (r) {
         if (!document.body.contains(v)) return;
         st.foto = r.foto;
         var u = URL.createObjectURL(r.foto);
+        v._pulizia.push(function () { URL.revokeObjectURL(u); });
         $("#nAnteprima").innerHTML = '<img src="' + u + '" alt="Il capo ritagliato">';
         var hx = (NOMI_COL.filter(function (c) { return c[0] === r.colore; })[0] || [0, r.hex])[1];
         scegliCol(r.colore, r.hex || hx);
         if (r.categoria) scegliCat(r.categoria);
         $("#nStato").innerHTML = '<span aria-hidden="true">✨</span><span>' + (r.scontornato ? "Sfondo tolto. " : "") + "Colore: <b>" + r.colore + "</b>. " +
           (r.categoria ? "Sembra: <b>" + SINGOLARE[r.categoria] + "</b>. Controlla e correggi se serve." : "Scegli tu la categoria: dalla foto non ne sono sicura.") + "</span>";
-      }).catch(function () {
-        if (!document.body.contains(v)) return;
-        $("#nStato").innerHTML = '<span aria-hidden="true">ℹ️</span><span>Non sono riuscita ad analizzare la foto qui. Compila tu i campi: la foto viene salvata lo stesso.</span>';
+      }).catch(function (e) {
+        if (!document.body.contains(v) || (e && e.occupata)) return;
+        $("#nStato").innerHTML = '<span aria-hidden="true">ℹ️</span><span>' + esc(erroreAnalisi(e)) + " Intanto compila tu i campi: la foto si salva lo stesso.</span>";
       });
     }
 
@@ -692,8 +796,8 @@
         hex: st.hex, colore: st.colore, occ: st.occ.slice(), stili: st.stili.length ? st.stili.slice() : ["casual"], caldo: $("#nCaldo").checked, foto: st.foto || null, creato: Date.now() };
       var b = $("#nSalva"); b.disabled = true; b.textContent = "Salvo…";
       (db ? Promise.resolve() : apriDb()).then(function () { return archivio("readwrite", function (s) { return s.put(c); }); }).then(function () {
-        MIEI.push(conUrl(c)); v.remove(); STATO.pagina = "armadio"; STATO.cat = ""; mostra(); toast("Aggiunto al tuo armadio ✓");
-      }).catch(function () { b.disabled = false; b.textContent = "Salva nel mio armadio"; toast("Non riesco a salvare sul telefono: c'è spazio libero?"); });
+        proteggiDati(); MIEI.push(conUrl(c)); v.remove(); STATO.pagina = "armadio"; STATO.cat = ""; mostra(); toast("Aggiunto al tuo armadio ✓");
+      }).catch(function (e) { b.disabled = false; b.textContent = "Salva nel mio armadio"; toast(erroreSalva(e)); });
     });
   }
 
@@ -702,24 +806,92 @@
     var mio = MIEI.indexOf(c) >= 0;
     var v = foglio(c.nome,
       '<div class="tile" style="aspect-ratio:4/3;margin:12px 0">' + disegno(c) + "</div>" +
-      '<div class="row" style="gap:10px;margin-bottom:8px"><span class="sw" style="width:22px;height:22px;background:' + c.hex + '"></span><b>' + cap(c.colore) + "</b><span class=\"muted small\">· " + nomeTipo(c) + "</span></div>" +
-      '<p class="small" style="margin:0 0 4px"><b>Occasioni:</b> ' + c.occ.join(", ") + "</p>" +
-      '<p class="small" style="margin:0 0 14px"><b>Stile:</b> ' + c.stili.join(", ") + (c.caldo ? " · da inverno" : "") + "</p>" +
+      '<div class="row" style="gap:10px;margin-bottom:8px"><span class="sw" style="width:22px;height:22px;background:' + esc(c.hex) + '"></span><b>' + esc(cap(c.colore)) + "</b><span class=\"muted small\">· " + esc(nomeTipo(c)) + "</span></div>" +
+      '<p class="small" style="margin:0 0 4px"><b>Occasioni:</b> ' + esc(c.occ.join(", ")) + "</p>" +
+      '<p class="small" style="margin:0 0 14px"><b>Stile:</b> ' + esc(c.stili.join(", ")) + (c.caldo ? " · da inverno" : "") + "</p>" +
       (mio ? '<button class="btn light full" id="dElimina">🗑️ Togli dall\'armadio</button>' : '<p class="muted small" style="margin:0">Questo è un capo di esempio.</p>'));
     if (!mio) return;
     v.querySelector("#dElimina").addEventListener("click", function () {
+      var b = this; if (b.disabled) return;
       if (!confirm("Togliere \"" + c.nome + "\" dal tuo armadio? La foto viene cancellata dal telefono.")) return;
+      b.disabled = true;
       archivio("readwrite", function (s) { return s.delete(c.id); }).then(function () {
-        MIEI.splice(MIEI.indexOf(c), 1); if (c.url) URL.revokeObjectURL(c.url); v.remove(); mostra(); toast("Tolto dall'armadio");
-      }).catch(function () { toast("Non sono riuscita a toglierlo: riprova."); });
+        var i = MIEI.indexOf(c); if (i >= 0) MIEI.splice(i, 1); if (c.url) URL.revokeObjectURL(c.url); v.remove(); mostra(); toast("Tolto dall'armadio");
+      }).catch(function () { b.disabled = false; toast("Non sono riuscita a toglierlo: riprova."); });
     });
   }
   function cancellaTutto() {
-    if (!confirm("Cancellare tutti i tuoi capi, le foto e i risultati di palette e silhouette da questo telefono? Non si può annullare.")) return;
-    (db ? Promise.resolve() : apriDb()).then(function () { return archivio("readwrite", function (s) { return s.clear(); }); }).then(function () {
-      MIEI.forEach(function (c) { if (c.url) URL.revokeObjectURL(c.url); }); MIEI = [];
-      PROFILO = {}; LOOKS = []; try { localStorage.removeItem("fitmood.profilo"); localStorage.removeItem("fitmood.look"); } catch (e) {} aggiornaPalette(); mostra(); toast("Fatto: i tuoi dati sono stati cancellati.");
-    }).catch(function () { toast("Non sono riuscita a cancellare: riprova."); });
+    if (!confirm("Cancellare da questo telefono tutti i tuoi capi e le foto, palette e silhouette, il diario dei look, misure, preferiti e la città del meteo? Non si può annullare.")) return;
+    // 1) tutto quello che l'app ha salvato in localStorage (anche la città, che può contenere la posizione)
+    try { Object.keys(localStorage).filter(function (k) { return k.indexOf("fitmood.") === 0; }).forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
+    MIEI.forEach(function (c) { if (c.url) URL.revokeObjectURL(c.url); }); MIEI = [];
+    PROFILO = {}; LOOKS = []; aggiornaPalette();
+    METEO = { citta: CITTA_BASE.nome, gradi: 15, cielo: "Meteo non ancora disponibile", icona: "🌤️", vero: false };
+    // 2) l'archivio dei capi: si cancella del tutto (funziona anche se non era aperto)
+    if (db) { try { db.close(); } catch (e) {} db = null; }
+    new Promise(function (ok, ko) {
+      if (!window.indexedDB) return ok();
+      var r = indexedDB.deleteDatabase("fitmood");
+      r.onsuccess = function () { ok(); }; r.onerror = function () { ko(r.error); }; r.onblocked = function () { ok(); };
+    }).then(function () {
+      mostra(); toast("Fatto: tutti i tuoi dati sono stati cancellati da questo telefono."); aggiornaMeteo(true);
+    }).catch(function () {
+      mostra(); toast("Profilo, diario e città cancellati. I capi no: chiudi e riapri l'app e riprova.");
+    });
+  }
+
+  /* ---------- copia di sicurezza: un file con capi, foto e profilo, scaricato sul telefono ---------- */
+  function blobInTesto(b) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = function () { ko(r.error); }; r.readAsDataURL(b); }); }
+  function testoInBlob(t) {
+    var m = /^data:([^;,]+);base64,(.*)$/.exec(t || ""); if (!m) return null;
+    var bin = atob(m[2]), a = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+    return new Blob([a], { type: m[1] });
+  }
+  function esporta() {
+    if (!MIEI.length && !PROFILO.armocromia && !PROFILO.silhouette) { toast("Non c'è ancora niente da salvare."); return; }
+    toast("Preparo la copia…");
+    Promise.all(MIEI.map(function (c) {
+      var x = {}; Object.keys(c).forEach(function (k) { if (k !== "url" && k !== "foto") x[k] = c[k]; });
+      return (c.foto ? blobInTesto(c.foto) : Promise.resolve(null)).then(function (f) { x.foto = f; return x; });
+    })).then(function (capi) {
+      var dati = { app: "FitMood AI", versione: 1, data: new Date().toISOString(), capi: capi, profilo: PROFILO, look: LOOKS, preferiti: PREFERITI };
+      var u = URL.createObjectURL(new Blob([JSON.stringify(dati)], { type: "application/json" }));
+      var a = document.createElement("a"); a.href = u; a.download = "fitmood-armadio-" + oggiData() + ".json";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+      toast("Copia scaricata: tienila nei tuoi file ✓");
+    }).catch(function () { toast("Non sono riuscita a preparare la copia: riprova."); });
+  }
+  function importa() {
+    var i = document.createElement("input"); i.type = "file"; i.accept = "application/json,.json";
+    i.addEventListener("change", function () {
+      var f = i.files && i.files[0]; if (!f) return;
+      f.text().then(function (t) {
+        var d = JSON.parse(t);
+        if (!d || d.app !== "FitMood AI" || !Array.isArray(d.capi)) throw new Error("file");
+        var gia = {}; MIEI.forEach(function (c) { gia[c.id] = 1; });
+        var nuovi = d.capi.filter(function (c) { return c && c.id && !gia[c.id]; }).map(function (c) { c.foto = testoInBlob(c.foto); return normalizza(c); }).filter(Boolean);
+        return (db ? Promise.resolve() : apriDb()).then(function () {
+          return archivio("readwrite", function (st) { nuovi.forEach(function (c) { st.put(c); }); });
+        }).then(function () {
+          nuovi.forEach(function (c) { MIEI.push(conUrl(c)); });
+          if (d.profilo && typeof d.profilo === "object") { PROFILO = d.profilo; if (PROFILO.armocromia && !STAGIONI[PROFILO.armocromia.stagione]) delete PROFILO.armocromia; if (PROFILO.silhouette && !SILHOUETTE[PROFILO.silhouette.forma]) delete PROFILO.silhouette; scrivi("fitmood.profilo", PROFILO); aggiornaPalette(); }
+          if (Array.isArray(d.look)) { LOOKS = d.look.slice(-60); scrivi("fitmood.look", LOOKS); }
+          if (Array.isArray(d.preferiti)) { PREFERITI = d.preferiti.slice(-50); scrivi("fitmood.preferiti", PREFERITI); }
+          proteggiDati(); mostra(); toast("Ripristinato ✓ " + nuovi.length + (nuovi.length === 1 ? " capo" : " capi") + " aggiunti");
+        });
+      }).catch(function (e) { toast(e && e.message === "file" ? "Questo file non è una copia di FitMood." : erroreSalva(e)); });
+    });
+    i.click();
+  }
+  function informativa() {
+    foglio("Informativa privacy",
+      '<div class="stack small" style="gap:10px;margin-top:12px;max-height:70vh;overflow-y:auto">' +
+      "<p style=\"margin:0\"><b>Dove stanno i tuoi dati.</b> Capi, foto dei capi, palette, silhouette, misure, diario e preferiti sono salvati <b>solo su questo telefono</b>, nel browser. Non abbiamo account né server: nessuno, nemmeno noi, li vede.</p>" +
+      "<p style=\"margin:0\"><b>Le foto di te.</b> Selfie, foto intera e foto del look vengono analizzati dall'AI <b>dentro il telefono</b> e poi buttati. Restano solo i risultati (stagione, tre colori misurati, forma e proporzioni) e, per il look, i ritagli dei vestiti.</p>" +
+      "<p style=\"margin:0\"><b>Foto dei capi.</b> Si salva una versione ridotta, senza dati nascosti come la posizione GPS. Controlla che nelle foto e nei video dei capi non ci siano persone.</p>" +
+      "<p style=\"margin:0\"><b>Cosa esce dal telefono.</b> Solo il nome della città (o la posizione arrotondata a circa 1 km, se usi \"la mia posizione\") verso <b>Open-Meteo.com</b>, per il meteo. Il sito è ospitato da <b>GitHub Pages</b>. Come per ogni sito, questi servizi vedono l'indirizzo IP del telefono.</p>" +
+      "<p style=\"margin:0\"><b>Cancellare.</b> In Profilo, \"Cancella tutti i miei dati\" cancella tutto da questo telefono. Puoi anche scaricare una copia per conservarla tu.</p>" +
+      "<p class=\"muted\" style=\"margin:0\">Dati meteo: Open-Meteo.com (CC BY 4.0). Prototipo: testo da far rivedere prima dell'apertura al pubblico.</p></div>");
   }
 
   function cercaCitta(nome) {
@@ -765,17 +937,20 @@
       '<p class="muted small" style="margin:12px 0 0">Dati meteo: Open-Meteo.com</p>');
     var ris = v.querySelector("#cRis");
     function scegli(c) { scrivi("fitmood.citta", c); v.remove(); METEO.citta = c.nome; mostra(); aggiornaMeteo(true).then(function () { toast("Meteo di " + c.nome + " ✓"); }); }
+    var ultima = 0;
     function cerca() {
       var q = v.querySelector("#cNome").value.trim(); if (!q) return;
+      var mia = ++ultima;
       ris.innerHTML = '<p class="muted small">Cerco…</p>';
       cercaCitta(q).then(function (l) {
+        if (mia !== ultima) return;   // è arrivata una ricerca più recente
         ris.innerHTML = l.length ? "" : '<p class="muted small">Nessuna città trovata.</p>';
         l.forEach(function (c) {
           var b = h('<button class="opz"><span class="ic">🏙️</span><span><b>' + esc(c.nome) + "</b><small>" + esc(c.dove) + "</small></span></button>").firstChild;
           b.addEventListener("click", function () { scegli({ nome: c.nome, lat: c.lat, lon: c.lon }); });
           ris.appendChild(b);
         });
-      }).catch(function () { ris.innerHTML = '<p class="muted small">Ricerca non disponibile: controlla la connessione.</p>'; });
+      }).catch(function () { if (mia === ultima) ris.innerHTML = '<p class="muted small">Ricerca non disponibile: controlla la connessione.</p>'; });
     }
     v.querySelector("#cCerca").addEventListener("click", cerca);
     v.querySelector("#cNome").addEventListener("keydown", function (e) { if (e.key === "Enter") cerca(); });
@@ -801,8 +976,11 @@
       b("outfit", "Outfit") + b("profilo", "Profilo") + "</div></nav>";
   }
   function mostra() {
+    var html;
+    try { html = SCHERMATE[STATO.pagina](); }
+    catch (e) { html = '<div class="card stack" style="margin-top:20px"><h2>Qualcosa non va</h2><p class="muted small" style="margin:0">Ricarica la pagina. Se succede ancora, vai in Profilo e usa "Cancella tutti i miei dati".</p></div>'; }
     $app.innerHTML = "";
-    $app.appendChild(h("<main>" + SCHERMATE[STATO.pagina]() + "</main>" + barra()));
+    $app.appendChild(h("<main>" + html + "</main>" + barra()));
     window.scrollTo(0, 0);
   }
   function benvenuto() {
@@ -815,6 +993,12 @@
       '<div class="stack" style="gap:10px"><button class="btn full" data-az="inizia">Inizia</button><p class="muted small" style="text-align:center;margin:0">Prototipo · i dati sono di esempio</p></div></div>'));
   }
 
+  document.addEventListener("change", function (e) {
+    if (e.target.id !== "pAlt" && e.target.id !== "pTag") return;
+    var alt = (document.getElementById("pAlt").value || "").replace(/\D/g, "").slice(0, 3);
+    PROFILO.misure = { altezza: alt, taglia: document.getElementById("pTag").value };
+    if (scrivi("fitmood.profilo", PROFILO)) toast("Misure salvate su questo telefono ✓");
+  });
   document.addEventListener("click", function (e) {
     var t = e.target.closest("button"); if (!t) return;
     if (t.dataset.pag) { STATO.pagina = t.dataset.pag; mostra(); return; }
@@ -843,7 +1027,16 @@
         if (o) { segnaLook(o.capi.map(function (c) { return c.id; }), false); mostra(); toast("Segnato nel diario dei look ✓"); }
       })(); break;
       case "look-foto": guidaLook(); break;
-      case "salva": t.textContent = "♥ Salvato"; t.setAttribute("aria-pressed", "true"); break;
+      case "salva": (function () {
+        var o = outfit(STATO.occ, STATO.stile, METEO.gradi)[+t.dataset.i]; if (!o) return;
+        var k = chiaveOutfit(o.capi);
+        if (preferito(o.capi)) { PREFERITI = PREFERITI.filter(function (p) { return p.ids.join(",") !== k; }); toast("Tolto dai preferiti"); }
+        else { PREFERITI.push({ ids: o.capi.map(function (c) { return c.id; }), occ: STATO.occ, stile: STATO.stile, data: oggiData() }); PREFERITI = PREFERITI.slice(-50); toast("Salvato nei preferiti: lo trovi in Outfit → Diario ♥"); }
+        scrivi("fitmood.preferiti", PREFERITI); mostra();
+      })(); break;
+      case "esporta": esporta(); break;
+      case "importa": importa(); break;
+      case "informativa": informativa(); break;
       case "prova": toast("La prova virtuale arriva nella Fase 4: per ora è un collage."); break;
       case "viso-cam": fotoProfilo("viso", true); break;
       case "viso-gal": fotoProfilo("viso", false); break;

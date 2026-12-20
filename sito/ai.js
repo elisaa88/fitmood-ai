@@ -7,7 +7,7 @@ import { FilesetResolver, ImageClassifier, InteractiveSegmenter, ImageSegmenter,
 
 const base = new URL("./ai/", import.meta.url).href;
 let motori = null, fileset = null, persona = null, viso = null, corpo = null;
-function wasm() { if (!fileset) fileset = FilesetResolver.forVisionTasks(base + "wasm").catch(e => { fileset = null; throw e; }); return fileset; }
+function wasm() { if (!fileset) fileset = conTempo(FilesetResolver.forVisionTasks(base + "wasm"), 90000).catch(e => { fileset = null; throw e; }); return fileset; }
 const opz = file => ({ baseOptions: { modelAssetPath: base + file, delegate: "CPU" }, runningMode: "IMAGE" });
 /* segmentatore "persona": divide la foto in sfondo, capelli, pelle del corpo, pelle del viso, vestiti, altro */
 function segPersona() {
@@ -16,16 +16,27 @@ function segPersona() {
   return persona;
 }
 
+/** Chiude i modelli usati di rado (persona, viso, corpo) per liberare memoria: si ricaricano dalla cache se servono di nuovo. */
+export async function liberaProfilo() {
+  for (const nome of ["persona", "viso", "corpo"]) {
+    const p = nome === "persona" ? persona : nome === "viso" ? viso : corpo;
+    if (nome === "persona") persona = null; else if (nome === "viso") viso = null; else corpo = null;
+    if (p) { try { (await p).close(); } catch (e) {} }
+  }
+}
+/* tempo massimo per preparare l'AI (rete lenta): poi errore chiaro invece della clessidra infinita */
+function conTempo(p, ms) { return Promise.race([p, new Promise((_, ko) => setTimeout(() => ko(new Error("tempo")), ms))]); }
+
 /** Prepara i modelli (la prima volta li scarica: circa 25 MB, poi restano nella cache del telefono). */
 export function prepara() {
-  if (!motori) motori = (async () => {
+  if (!motori) motori = conTempo((async () => {
     const fs = await wasm();
     const [cls, seg] = await Promise.all([
       ImageClassifier.createFromOptions(fs, { baseOptions: { modelAssetPath: base + "classificatore.tflite", delegate: "CPU" }, maxResults: 15, runningMode: "IMAGE" }),
       InteractiveSegmenter.createFromOptions(fs, { baseOptions: { modelAssetPath: base + "scontorno.tflite", delegate: "CPU" }, outputCategoryMask: true, outputConfidenceMasks: false })
     ]);
     return { cls, seg };
-  })().catch(e => { motori = null; throw e; });
+  })(), 120000).catch(e => { motori = null; throw e; });
   return motori;
 }
 
@@ -95,7 +106,10 @@ function categoria(classi) {
 
 /** Riduce la foto (lato lungo max 640 px) su un canvas. */
 export async function caricaImmagine(file) {
-  const img = await createImageBitmap(file, { imageOrientation: "from-image" });
+  // si chiede subito al browser una versione piccola: una foto da 48 megapixel intera occuperebbe ~190 MB
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: 960, resizeQuality: "high" }); }
+  catch (e) { img = await createImageBitmap(file, { imageOrientation: "from-image" }); }
   const s = Math.min(1, 640 / Math.max(img.width, img.height));
   const cv = document.createElement("canvas");
   cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
@@ -307,65 +321,68 @@ function nitidezza(cv) {
 }
 function aspetta(el, ev, ms) {
   return new Promise((ok, ko) => {
-    const t = setTimeout(() => ko(new Error("tempo scaduto: " + ev)), ms);
-    el.addEventListener(ev, function f() { clearTimeout(t); el.removeEventListener(ev, f); ok(); });
+    const fine = () => { clearTimeout(t); el.removeEventListener(ev, bene); el.removeEventListener("error", male); };
+    const bene = () => { fine(); ok(); }, male = () => { fine(); ko(new Error("video non leggibile")); };
+    const t = setTimeout(() => { fine(); ko(new Error("tempo scaduto: " + ev)); }, ms);
+    el.addEventListener(ev, bene); el.addEventListener("error", male);
   });
 }
 /** Immagini dal video, una ogni `passo` secondi (al massimo `max`), lato lungo 640 px. */
-async function fotogrammi(file, passo, max, avanti) {
-  const url = URL.createObjectURL(file), v = document.createElement("video");
-  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
-  try {
-    await aspetta(v, "loadeddata", 20000);
-    let durata = v.duration;
-    if (!isFinite(durata)) { v.currentTime = 1e6; await aspetta(v, "seeked", 10000); durata = v.currentTime; }   // alcuni video non dicono la durata
-    if (!durata || !isFinite(durata)) throw new Error("durata");
-    const n = Math.min(max, Math.max(1, Math.floor(durata / passo))), out = [];
-    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
-    for (let i = 0; i < n; i++) {
-      v.currentTime = Math.min(durata - 0.05, i * durata / n + 0.05); await aspetta(v, "seeked", 10000);
-      const cv = document.createElement("canvas"); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
-      cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); out.push({ cv, t: v.currentTime });
-      avanti && avanti("leggo", (i + 1) / n);
-    }
-    return { immagini: out, durata };
-  } finally { URL.revokeObjectURL(url); v.removeAttribute("src"); v.load(); }
-}
 /**
  * Scansiona il video dell'armadio. Restituisce { capi: [risultato di analizza() + t (secondo del video)], durata }
- * oppure { errore: "video" | "corto" | "nessuno" }.
+ * oppure { errore: "video" | "corto" | "nessuno" | "annullato" }.
+ * Lavora "in fila": di ogni inquadratura tiene in memoria solo l'immagine più nitida, le altre si buttano subito
+ * (così anche un minuto di video non riempie la memoria del telefono).
+ * `annullato()`: se restituisce vero, la scansione si ferma (l'utente ha chiuso il foglio).
  */
-export async function scansionaVideo(file, avanti) {
-  let f;
-  try { f = await fotogrammi(file, 0.5, 120, avanti); } catch (e) { return { errore: "video" }; }
-  if (f.durata < 1.5) return { errore: "corto" };
-  // 1) gruppi di immagini consecutive quasi uguali = l'inquadratura è ferma su una cosa
-  const gruppi = [];
-  let prima = null;
-  for (const im of f.immagini) {
-    im.firma = firma(im.cv);
-    const g = gruppi[gruppi.length - 1];
-    if (g && prima && distanza(prima, im.firma) < 0.05) g.im.push(im); else gruppi.push({ firma: im.firma, im: [im] });
-    prima = im.firma;
-  }
-  // 2) un capo = un'inquadratura ferma per almeno 1 secondo; se si torna su un capo già visto, non lo si conta due volte
-  const scelti = [];
-  for (const g of gruppi) {
-    if (g.im.length < 2) continue;
-    if (scelti.some(s => distanza(s.firma, g.firma) < 0.035)) continue;
-    let migliore = null, top = -1;
-    for (const im of g.im) { const n = nitidezza(im.cv); if (n > top) { top = n; migliore = im; } }
-    scelti.push({ firma: g.firma, im: migliore });
-  }
+export async function scansionaVideo(file, avanti, annullato) {
+  const stop = () => annullato && annullato();
+  const url = URL.createObjectURL(file), v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  const scelti = [];               // { firma, cv, t } dei capi trovati
+  let durata;
+  try {
+    try {
+      await aspetta(v, "loadeddata", 20000);
+      durata = v.duration;
+      if (!isFinite(durata)) { v.currentTime = 1e6; await aspetta(v, "seeked", 10000); durata = v.currentTime; }   // alcuni video non dicono la durata
+      if (!durata || !isFinite(durata)) throw new Error("durata");
+    } catch (e) { return { errore: "video" }; }
+    if (durata < 1.5) return { errore: "corto" };
+    const n = Math.min(120, Math.max(1, Math.floor(durata / 0.5)));
+    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    let gruppo = null, prima = null;
+    const chiudi = () => {           // un'inquadratura ferma per almeno 1 secondo = un capo (se non l'abbiamo già visto)
+      if (gruppo && gruppo.n >= 2 && !scelti.some(x => distanza(x.firma, gruppo.firma) < 0.035)) scelti.push(gruppo);
+      else if (gruppo) gruppo.cv.width = 0;
+      gruppo = null;
+    };
+    for (let i = 0; i < n; i++) {
+      if (stop()) return { errore: "annullato" };
+      v.currentTime = Math.min(durata - 0.05, i * durata / n + 0.05);
+      try { await aspetta(v, "seeked", 10000); } catch (e) { if (i === 0) return { errore: "video" }; break; }
+      const cv = document.createElement("canvas"); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+      cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
+      const f = firma(cv), nit = nitidezza(cv);
+      if (gruppo && prima && distanza(prima, f) < 0.05) {
+        gruppo.n++;
+        if (nit > gruppo.nit) { gruppo.cv.width = 0; gruppo.cv = cv; gruppo.nit = nit; gruppo.t = v.currentTime; } else cv.width = 0;
+      } else { chiudi(); gruppo = { firma: f, cv, nit, t: v.currentTime, n: 1 }; }
+      prima = f;
+      avanti && avanti("leggo", (i + 1) / n);
+    }
+    chiudi();
+  } finally { URL.revokeObjectURL(url); v.removeAttribute("src"); v.load(); }
   if (!scelti.length) return { errore: "nessuno" };
-  // 3) ogni capo si analizza come una foto: scontorno, colore, categoria
+  // ogni capo si analizza come una foto: scontorno, colore, categoria
   const capi = [];
   for (let i = 0; i < scelti.length; i++) {
+    if (stop()) return { errore: "annullato" };
     avanti && avanti("analizzo", (i + 1) / scelti.length);
-    const r = await analizza(scelti[i].im.cv);
-    r.t = scelti[i].im.t; capi.push(r);
+    const r = await analizza(scelti[i].cv);
+    r.t = scelti[i].t; capi.push(r); scelti[i].cv.width = 0;
   }
-  return { capi, durata: f.durata };
+  return { capi, durata };
 }
 
 
