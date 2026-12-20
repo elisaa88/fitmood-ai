@@ -16,6 +16,9 @@
 - AI nel telefono: MediaPipe (Apache 2.0) in `sito/ai/` (libreria, wasm e due modelli, ~25 MB scaricati alla prima foto):
   `scontorno.tflite` (toglie lo sfondo partendo dal centro), `classificatore.tflite` (suggerisce la categoria, solo se è sicuro).
   Il colore principale si calcola sui pixel del capo. Codice in `sito/ai.js`; l'app è `sito/app.js`.
+- Meteo vero: Open-Meteo (gratuito, senza chiave, dati CC BY 4.0, citare "Open-Meteo.com"). Si invia solo città/coordinate.
+  Città predefinita Salerno, scelta dall'utente (ricerca o posizione) salvata nel telefono. ATTENZIONE: il piano gratuito
+  di Open-Meteo è per uso NON commerciale: quando l'app guadagnerà (Premium, affiliazioni) serve il loro piano a pagamento o un altro servizio.
 - Fasi: 1 prototipo (fatto) · 2 guardaroba con foto + outfit (fatto: foto, scontorno, colore, categoria, outfit con i propri capi) · 3 video, silhouette, armocromia · 4 prova virtuale (collage), shopping, tendenze · 5 abbonamenti, social, partner.
 - Stile: minimal, elegante, premium, prima il telefono. Colori #181818 #F7F4EE #D9C3A8 #A3AA97 #FFFFFF.
   Caratteri Fraunces (titoli) e Manrope (testo) salvati nel sito, niente Google Fonts.

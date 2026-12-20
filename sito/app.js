@@ -62,7 +62,42 @@
   var CATEGORIE = [["", "Tutto"], ["top", "Top"], ["pantaloni", "Pantaloni"], ["gonne", "Gonne"], ["abiti", "Abiti"], ["capispalla", "Capispalla"], ["scarpe", "Scarpe"], ["accessori", "Accessori"]];
   var OCCASIONI = ["lavoro", "tempo libero", "serata", "cerimonia", "sport"];
   var STILI = ["classico", "casual", "minimal", "romantico", "sportivo"];
-  var METEO = { citta: "Salerno", gradi: 14, cielo: "Poco nuvoloso", icona: "⛅" };
+  /* ---------- meteo vero: Open-Meteo (gratuito, senza registrazione; dati CC BY 4.0).
+     Si manda solo la posizione della città, nessun dato personale. ---------- */
+  var CITTA_BASE = { nome: "Salerno", lat: 40.6824, lon: 14.7681 };
+  var METEO = { citta: CITTA_BASE.nome, gradi: 15, cielo: "Meteo non ancora disponibile", icona: "🌤️", vero: false };
+  var CIELO = [[0, "Sereno", "☀️"], [1, "Quasi sereno", "🌤️"], [2, "Poco nuvoloso", "⛅"], [3, "Nuvoloso", "☁️"], [48, "Nebbia", "🌫️"], [57, "Pioviggine", "🌦️"],
+    [67, "Pioggia", "🌧️"], [77, "Neve", "🌨️"], [82, "Rovesci", "🌧️"], [86, "Rovesci di neve", "🌨️"], [99, "Temporale", "⛈️"]];
+  function cielo(codice) { for (var i = 0; i < CIELO.length; i++) if (codice <= CIELO[i][0]) return CIELO[i]; return CIELO[CIELO.length - 1]; }
+  function piove(codice) { return codice >= 51 && codice !== 71 && codice !== 73 && codice !== 75 && codice !== 77; }
+  function leggi(k, def) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? def : v; } catch (e) { return def; } }
+  function scrivi(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function citta() { return leggi("fitmood.citta", CITTA_BASE); }
+  function scaricaJson(url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+  }
+  /** previsioni per una città: oggi (adesso) e i prossimi giorni (massime e minime) */
+  function previsioni(c, giorni) {
+    return scaricaJson("https://api.open-meteo.com/v1/forecast?latitude=" + c.lat + "&longitude=" + c.lon +
+      "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto&forecast_days=" + (giorni || 1));
+  }
+  function aggiornaMeteo(forza) {
+    var c = citta(), salvato = leggi("fitmood.meteo", null);
+    if (salvato && salvato.citta === c.nome) { METEO = salvato; }
+    if (!forza && salvato && salvato.citta === c.nome && Date.now() - salvato.ora < 30 * 60 * 1000) return Promise.resolve();
+    return previsioni(c, 1).then(function (d) {
+      var cc = cielo(d.current.weather_code);
+      METEO = { citta: c.nome, gradi: Math.round(d.current.temperature_2m), max: Math.round(d.daily.temperature_2m_max[0]), min: Math.round(d.daily.temperature_2m_min[0]),
+        cielo: cc[1], icona: cc[2], pioggia: piove(d.current.weather_code) || piove(d.daily.weather_code[0]), vero: true, ora: Date.now() };
+      scrivi("fitmood.meteo", METEO);
+      if (document.querySelector("main") && (STATO.pagina === "oggi" || STATO.pagina === "outfit")) mostra();
+    }).catch(function () { /* senza rete resta l'ultimo meteo salvato (o quello d'esempio) */ });
+  }
+  function consiglioMeteo() {
+    if (!METEO.vero) return "meteo non disponibile: uso " + METEO.gradi + "°";
+    var t = METEO.pioggia ? "prendi l'ombrello" : METEO.gradi < 12 ? "copriti bene" : METEO.gradi < 18 ? "meglio qualcosa sopra" : METEO.gradi < 26 ? "clima mite" : "fa caldo: tessuti leggeri";
+    return METEO.cielo + (METEO.max != null ? " · " + METEO.min + "°/" + METEO.max + "°" : "") + " · " + t;
+  }
 
   /* ---------- disegni dei capi (SVG) ---------- */
   var FORME = {
@@ -175,8 +210,9 @@
       var badge = MIEI.length ? "" : '<span class="proto">Esempio</span>';
       return '<header class="top"><div class="logo">FitMood <i>AI</i></div>' + badge + "</header>" +
         '<div class="stack"><div><p class="eyebrow">Buongiorno</p><h1>Cosa indossi oggi?</h1></div>' +
-        '<div class="card meteo"><div style="font-size:34px" aria-hidden="true">' + METEO.icona + '</div><div class="gradi">' + METEO.gradi + '°</div>' +
-        '<div><b>' + METEO.citta + '</b><div class="muted small">' + METEO.cielo + " · meglio qualcosa sopra</div></div></div>" +
+        '<button class="card meteo" data-az="citta" aria-label="Meteo di ' + esc(METEO.citta) + ': tocca per cambiare città" style="width:100%;text-align:left">' +
+        '<div style="font-size:34px" aria-hidden="true">' + METEO.icona + '</div><div class="gradi">' + METEO.gradi + '°</div>' +
+        '<div style="flex:1"><b>' + esc(METEO.citta) + ' <span class="muted small" style="font-weight:600">· cambia</span></b><div class="muted small">' + esc(consiglioMeteo()) + "</div></div></button>" +
         (o ? '<section class="card stack"><div class="row between"><div><p class="eyebrow">Outfit del giorno</p><h2>' + (o.allargato ? "Con quello che hai" : "Lavoro, classico") + "</h2></div></div>" +
           look(o.capi, true) +
           '<ul class="why">' + perche(o.capi, o.allargato ? "un giorno qualunque" : "lavoro", METEO.gradi).map(function (x) { return "<li>" + x + "</li>"; }).join("") + "</ul>" +
@@ -205,7 +241,7 @@
       return '<header class="top"><div><p class="eyebrow">Crea outfit</p><h1>Per quale occasione?</h1></div></header><div class="stack">' +
         '<div class="chips" role="group" aria-label="Occasione">' + OCCASIONI.map(function (o) { return '<button class="chip" data-occ="' + o + '" aria-pressed="' + (STATO.occ === o) + '">' + cap(o) + "</button>"; }).join("") + "</div>" +
         '<div class="chips" role="group" aria-label="Stile">' + STILI.map(function (s) { return '<button class="chip" data-stile="' + s + '" aria-pressed="' + (STATO.stile === s) + '">' + cap(s) + "</button>"; }).join("") + "</div>" +
-        '<p class="muted small" style="margin:0">' + METEO.icona + " " + METEO.citta + ", " + METEO.gradi + "° · " + lista.length + (lista.length === 1 ? " proposta" : " proposte") + (MIEI.length ? " con i capi del tuo armadio" : " con i capi di esempio") + "</p>" +
+        '<p class="muted small" style="margin:0">' + METEO.icona + " " + esc(METEO.citta) + ", " + METEO.gradi + "° · " + lista.length + (lista.length === 1 ? " proposta" : " proposte") + (MIEI.length ? " con i capi del tuo armadio" : " con i capi di esempio") + "</p>" +
         (lista.length && lista[0].allargato ? '<div class="note"><span aria-hidden="true">ℹ️</span><span>Per questa occasione hai ancora pochi capi: ti propongo comunque qualcosa con quello che hai.</span></div>' : "") +
         (lista.length ? lista.slice(0, 3).map(function (o, i) {
           return '<section class="card stack"><div class="row between"><h3>Proposta ' + (i + 1) + '</h3><button class="chip" data-az="salva">♡ Salva</button></div>' + look(o.capi, true) +
@@ -368,20 +404,69 @@
     }).catch(function () { toast("Non sono riuscita a cancellare: riprova."); });
   }
 
+  function cercaCitta(nome) {
+    return scaricaJson("https://geocoding-api.open-meteo.com/v1/search?count=5&language=it&format=json&name=" + encodeURIComponent(nome))
+      .then(function (d) { return (d.results || []).map(function (r) { return { nome: r.name, lat: r.latitude, lon: r.longitude, dove: [r.admin1, r.country].filter(Boolean).join(", ") }; }); });
+  }
   function valigia() {
-    var dove = (document.getElementById("dove").value || "il viaggio").trim(), n = +document.getElementById("giorni").value;
+    var dove = (document.getElementById("dove").value || "").trim(), n = +document.getElementById("giorni").value, box = document.getElementById("valigia");
+    if (!dove) { toast("Scrivi dove vai."); return; }
+    box.innerHTML = '<p class="muted small">Guardo le previsioni per ' + esc(dove) + "…</p>";
+    cercaCitta(dove).then(function (l) {
+      if (!l.length) throw new Error("citta");
+      return previsioni(l[0], Math.min(16, n)).then(function (d) { return { luogo: l[0], d: d }; });
+    }).then(function (r) { disegnaValigia(r.luogo.nome, n, r.d.daily); }, function (e) {
+      disegnaValigia(dove, n, null, e && e.message === "citta" ? "Non trovo «" + dove + "»: uso 15° per tutti i giorni." : "Previsioni non disponibili: uso 15° per tutti i giorni.");
+    });
+  }
+  function disegnaValigia(dove, n, daily, avviso) {
     var occ = ["tempo libero", "tempo libero", "serata", "tempo libero", "lavoro", "tempo libero", "serata"];
     var usati = {}, giorni = "";
     for (var i = 0; i < n; i++) {
-      var l = outfit(occ[i], "casual", 15), o = l[i % (l.length || 1)];
+      var tmax = daily && daily.temperature_2m_max[i] != null ? Math.round(daily.temperature_2m_max[i]) : 15;
+      var ic = daily && daily.weather_code[i] != null ? cielo(daily.weather_code[i])[2] : "";
+      var l = outfit(occ[i % occ.length], "casual", tmax), o = l[i % (l.length || 1)];
       if (!o) { giorni = '<p class="muted small">Servono più capi nel tuo armadio per preparare la valigia.</p>'; break; }
       o.capi.forEach(function (c) { usati[c.id] = c; });
-      giorni += '<div class="day"><b style="width:64px">Giorno ' + (i + 1) + '</b><div class="mini">' + o.capi.slice(0, 4).map(function (c) { return '<div class="tile">' + disegno(c) + "</div>"; }).join("") +
-        '</div><span class="muted small">' + cap(occ[i]) + "</span></div>";
+      giorni += '<div class="day"><b style="width:64px">Giorno ' + (i + 1) + '<br><span class="muted small" style="font-weight:600">' + ic + " " + tmax + "°</span></b><div class=\"mini\">" +
+        o.capi.slice(0, 4).map(function (c) { return '<div class="tile">' + disegno(c) + "</div>"; }).join("") + '</div><span class="muted small">' + cap(occ[i % occ.length]) + "</span></div>";
     }
     var tot = Object.keys(usati).length;
-    document.getElementById("valigia").innerHTML = '<p class="small" style="margin:8px 0">Per ' + n + " giorni a " + dove.replace(/[<>&"]/g, "") + " ti bastano <b>" + tot + " capi</b>, combinati in modi diversi.</p>" + giorni +
-      '<p class="muted small">Nel prototipo il meteo è di esempio (15°).</p>';
+    document.getElementById("valigia").innerHTML = (avviso ? '<div class="note" style="margin-top:8px"><span aria-hidden="true">ℹ️</span><span>' + esc(avviso) + "</span></div>" : "") +
+      '<p class="small" style="margin:8px 0">Per ' + n + " giorni a " + esc(dove) + " ti bastano <b>" + tot + " capi</b>, combinati in modi diversi.</p>" + giorni +
+      (daily ? '<p class="muted small">Previsioni: Open-Meteo.com' + (n > 16 ? " (solo i primi 16 giorni)" : "") + "</p>" : "");
+  }
+
+  /* scegliere la città del meteo */
+  function sceltaCitta() {
+    var v = foglio("La tua città",
+      '<p class="muted small" style="margin:6px 0 12px">Il meteo serve a proporti outfit adatti. Inviamo al servizio meteo solo la città, nessun dato personale.</p>' +
+      '<div class="row"><input id="cNome" class="field" style="flex:1;border:1px solid var(--line);border-radius:14px;padding:12px 14px;min-height:48px;background:var(--white)" placeholder="Es. Salerno" aria-label="Città">' +
+      '<button class="btn" id="cCerca">Cerca</button></div><div id="cRis" style="margin-top:8px"></div>' +
+      '<button class="opz" id="cPos"><span class="ic">📍</span><span><b>Usa la mia posizione</b><small>Il telefono ti chiederà il permesso</small></span></button>' +
+      '<p class="muted small" style="margin:12px 0 0">Dati meteo: Open-Meteo.com</p>');
+    var ris = v.querySelector("#cRis");
+    function scegli(c) { scrivi("fitmood.citta", c); v.remove(); METEO.citta = c.nome; mostra(); aggiornaMeteo(true).then(function () { toast("Meteo di " + c.nome + " ✓"); }); }
+    function cerca() {
+      var q = v.querySelector("#cNome").value.trim(); if (!q) return;
+      ris.innerHTML = '<p class="muted small">Cerco…</p>';
+      cercaCitta(q).then(function (l) {
+        ris.innerHTML = l.length ? "" : '<p class="muted small">Nessuna città trovata.</p>';
+        l.forEach(function (c) {
+          var b = h('<button class="opz"><span class="ic">🏙️</span><span><b>' + esc(c.nome) + "</b><small>" + esc(c.dove) + "</small></span></button>").firstChild;
+          b.addEventListener("click", function () { scegli({ nome: c.nome, lat: c.lat, lon: c.lon }); });
+          ris.appendChild(b);
+        });
+      }).catch(function () { ris.innerHTML = '<p class="muted small">Ricerca non disponibile: controlla la connessione.</p>'; });
+    }
+    v.querySelector("#cCerca").addEventListener("click", cerca);
+    v.querySelector("#cNome").addEventListener("keydown", function (e) { if (e.key === "Enter") cerca(); });
+    v.querySelector("#cPos").addEventListener("click", function () {
+      if (!navigator.geolocation) { toast("Questo telefono non dà la posizione."); return; }
+      navigator.geolocation.getCurrentPosition(function (p) {
+        scegli({ nome: "La tua posizione", lat: Math.round(p.coords.latitude * 100) / 100, lon: Math.round(p.coords.longitude * 100) / 100 });
+      }, function () { toast("Posizione non disponibile: cerca la città."); }, { timeout: 10000, maximumAge: 600000 });
+    });
   }
 
   /* ---------- navigazione ---------- */
@@ -429,9 +514,11 @@
       case "foto": toast("Analisi della foto: arriva nella Fase 3."); break;
       case "cancella": cancellaTutto(); break;
       case "valigia": valigia(); break;
+      case "citta": sceltaCitta(); break;
     }
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") { var v = document.querySelector(".velo"); if (v) v.remove(); } });
 
+  aggiornaMeteo(false);
   caricaMiei().then(function () { if (MIEI.length) mostra(); else benvenuto(); });
 })();
