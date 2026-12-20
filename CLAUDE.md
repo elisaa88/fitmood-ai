@@ -21,7 +21,7 @@
 - Meteo vero: Open-Meteo (gratuito, senza chiave, dati CC BY 4.0, citare "Open-Meteo.com"). Si invia solo città/coordinate.
   Città predefinita Salerno, scelta dall'utente (ricerca o posizione) salvata nel telefono. ATTENZIONE: il piano gratuito
   di Open-Meteo è per uso NON commerciale: quando l'app guadagnerà (Premium, affiliazioni) serve il loro piano a pagamento o un altro servizio.
-- Fasi: 1 prototipo (fatto) · 2 guardaroba con foto + outfit (fatto: foto, scontorno, colore, categoria, outfit con i propri capi) · 3 armocromia (selfie → stagione) e silhouette (foto intera → forma) fatte, video dell'armadio da fare · 4 prova virtuale (collage), shopping, tendenze · 5 abbonamenti, social, partner.
+- Fasi: 1 prototipo (fatto) · 2 guardaroba con foto + outfit (fatto: foto, scontorno, colore, categoria, outfit con i propri capi) · 3 armocromia (selfie → stagione) e silhouette (foto intera → forma) e video dell'armadio (un capo alla volta, 2-3 s: l'app li trova, l'utente controlla e salva) fatti · 4 prova virtuale (collage), shopping, tendenze · 5 abbonamenti, social, partner.
 - Stile: minimal, elegante, premium, prima il telefono. Colori #181818 #F7F4EE #D9C3A8 #A3AA97 #FFFFFF.
   Caratteri Fraunces (titoli) e Manrope (testo) salvati nel sito, niente Google Fonts.
 

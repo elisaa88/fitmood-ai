@@ -363,14 +363,14 @@
       '<button class="opz" data-az="fotocapo"><span class="ic">📷</span><span><b>Scatta una foto</b><small>Appoggia il capo su un fondo chiaro: sfondo, colore e categoria li trova l\'app</small></span></button>' +
       '<button class="opz" data-az="galleria"><span class="ic">🖼️</span><span><b>Scegli dalla galleria</b><small>Una foto che hai già sul telefono</small></span></button>' +
       '<button class="opz" data-az="mano"><span class="ic">✍️</span><span><b>Aggiungi a mano</b><small>Senza foto: categoria, colore e occasioni</small></span></button>' +
-      '<button class="opz" data-az="video"><span class="ic">🎥</span><span><b>Scansiona l\'armadio</b><span class="fase">Fase 3</span><small>Riprendi l\'armadio: riconosciamo i capi visibili</small></span></button>');
+      '<button class="opz" data-az="video"><span class="ic">🎥</span><span><b>Scansiona l\'armadio con un video</b><small>Riprendi i capi uno alla volta: li aggiunge tutti l\'app</small></span></button>');
     v.addEventListener("click", function (e) {
       var o = e.target.closest(".opz"); if (!o) return;
       v.remove();
       if (o.dataset.az === "fotocapo") scatta(true);
       else if (o.dataset.az === "galleria") scatta(false);
       else if (o.dataset.az === "mano") schedaCapo(null);
-      else toast("La scansione video arriva nella Fase 3.");
+      else guidaVideo();
       e.stopPropagation();
     });
   }
@@ -380,6 +380,90 @@
     if (fotocamera) i.setAttribute("capture", "environment");
     i.addEventListener("change", function () { if (i.files && i.files[0]) schedaCapo(i.files[0]); });
     i.click();
+  }
+
+  /* ---------- Fase 3: video dell'armadio → tanti capi in una volta ---------- */
+  function guidaVideo() {
+    var v = foglio("Scansiona l'armadio",
+      '<ul class="why" style="margin:12px 0">' +
+      "<li>Riprendi <b>un capo alla volta</b>: tienilo al centro, fermo, per <b>2-3 secondi</b>, poi passa al successivo.</li>" +
+      "<li>Va benissimo appeso nell'armadio o steso sul letto, con buona luce.</li>" +
+      "<li>Fino a 1 minuto di video. Il video resta sul telefono e non si salva: tengo solo le foto dei capi.</li></ul>" +
+      '<div class="stack" style="gap:10px"><button class="btn full" data-v="cam">🎥 Registra il video</button><button class="btn light full" data-v="gal">Scegli un video dalla galleria</button></div>');
+    v.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-v]"); if (!b) return;
+      var i = document.createElement("input"); i.type = "file"; i.accept = "video/*";
+      if (b.dataset.v === "cam") i.setAttribute("capture", "environment");
+      i.addEventListener("change", function () { if (i.files && i.files[0]) { v.remove(); analizzaVideo(i.files[0]); } });
+      i.click();
+    });
+  }
+  var ERRORI_VIDEO = {
+    video: "Non riesco a leggere questo video sul telefono. Prova a registrarlo di nuovo dall'app.",
+    corto: "Il video è troppo corto: riprendi ogni capo per 2-3 secondi.",
+    nessuno: "Non ho trovato capi: tieni ogni capo fermo al centro per 2-3 secondi."
+  };
+  function analizzaVideo(file) {
+    var v = foglio("Scansiona l'armadio",
+      '<p class="note small" role="status" style="margin-top:12px"><span aria-hidden="true">⏳</span><span id="vStato">Preparo l\'AI… La prima volta può volerci un minuto.</span></p>' +
+      '<div style="height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:10px"><div id="vBar" style="height:100%;width:0;background:var(--ink);transition:width .2s"></div></div>');
+    var stato = function (t, q) { var a = v.querySelector("#vStato"), b = v.querySelector("#vBar"); if (a) a.textContent = t; if (b) b.style.width = Math.round(q * 100) + "%"; };
+    import("./ai.js").then(function (ai) {
+      return ai.prepara().then(function () {
+        return ai.scansionaVideo(file, function (fase, q) { stato(fase === "leggo" ? "Guardo il video…" : "Riconosco i capi…", fase === "leggo" ? q * 0.5 : 0.5 + q * 0.5); });
+      });
+    }).then(function (r) {
+      if (!document.body.contains(v)) return;
+      if (r.errore) { stato(ERRORI_VIDEO[r.errore], 1); return; }
+      v.remove(); rivediVideo(r.capi);
+    }).catch(function () { if (document.body.contains(v)) stato("Non sono riuscita ad analizzare il video qui: controlla la connessione e riprova.", 1); });
+  }
+  function rivediVideo(trovati) {
+    var lista = trovati.map(function (r, i) {
+      return { i: i, ok: true, cat: r.categoria || "", colore: r.colore, hex: r.hex, foto: r.foto, url: URL.createObjectURL(r.foto) };
+    });
+    var opzioni = function (sel) {
+      return '<option value=""' + (sel ? "" : " selected") + ">Che capo è?</option>" + CATEGORIE.slice(1).map(function (c) {
+        return '<option value="' + c[0] + '"' + (c[0] === sel ? " selected" : "") + ">" + SINGOLARE[c[0]] + "</option>"; }).join("");
+    };
+    var v = foglio("Ho trovato " + lista.length + (lista.length === 1 ? " capo" : " capi"),
+      '<p class="muted small" style="margin:10px 0">Controlla: togli la spunta a quelli sbagliati o doppi, e scegli il tipo se manca.</p>' +
+      '<div class="stack" style="gap:10px" id="vLista">' + lista.map(function (c) {
+        return '<div class="card row" style="gap:12px;padding:10px" data-i="' + c.i + '">' +
+          '<input type="checkbox" checked aria-label="Aggiungi questo capo" style="width:22px;height:22px;flex:none;accent-color:var(--ink)">' +
+          '<div class="tile" style="width:64px;flex:none"><img src="' + c.url + '" alt=""></div>' +
+          '<div class="stack" style="gap:6px;flex:1;min-width:0"><select class="vsel" aria-label="Tipo di capo">' + opzioni(c.cat) + "</select>" +
+          '<span class="row small" style="gap:8px"><span class="sw" style="width:16px;height:16px;background:' + c.hex + '"></span>' + cap(c.colore) + "</span></div></div>";
+      }).join("") + "</div>" +
+      '<button class="btn full" id="vSalva" style="margin-top:14px">Aggiungi al mio armadio</button>');
+    var $ = function (sel) { return v.querySelector(sel); };
+    var conta = function () { var n = lista.filter(function (c) { return c.ok; }).length; $("#vSalva").textContent = n ? "Aggiungi " + n + (n === 1 ? " capo" : " capi") : "Nessun capo scelto"; $("#vSalva").disabled = !n; };
+    v.querySelector("#vLista").addEventListener("change", function (e) {
+      var riga = e.target.closest("[data-i]"); if (!riga) return;
+      var c = lista[+riga.dataset.i];
+      if (e.target.type === "checkbox") c.ok = e.target.checked; else c.cat = e.target.value;
+      conta();
+    });
+    conta();
+    $("#vSalva").addEventListener("click", function () {
+      var scelti = lista.filter(function (c) { return c.ok; });
+      var senza = scelti.filter(function (c) { return !c.cat; });
+      if (senza.length) { toast("Scegli il tipo per " + senza.length + (senza.length === 1 ? " capo" : " capi") + ", o togli la spunta."); return; }
+      var b = $("#vSalva"); b.disabled = true; b.textContent = "Salvo…";
+      var ora = Date.now();
+      var capi = scelti.map(function (c, k) {
+        return { id: "u" + ora + "-" + k, nome: (SINGOLARE[c.cat] + " " + c.colore).slice(0, 40), cat: c.cat, forma: FORMA_CAT[c.cat], hex: c.hex, colore: c.colore,
+          occ: OCC_BASE[c.cat].slice(), stili: ["casual"], caldo: c.cat === "capispalla", foto: c.foto, creato: ora + k };
+      });
+      (db ? Promise.resolve() : apriDb()).then(function () {
+        return archivio("readwrite", function (st) { capi.forEach(function (c) { st.put(c); }); });
+      }).then(function () {
+        lista.forEach(function (c) { URL.revokeObjectURL(c.url); });
+        capi.forEach(function (c) { MIEI.push(conUrl(c)); });
+        v.remove(); STATO.pagina = "armadio"; STATO.cat = ""; mostra();
+        toast(capi.length === 1 ? "1 capo aggiunto ✓" : capi.length + " capi aggiunti ✓");
+      }).catch(function () { b.disabled = false; conta(); toast("Non riesco a salvare sul telefono: c'è spazio libero?"); });
+    });
   }
 
   /* scheda del nuovo capo: con la foto l'app propone categoria e colore, l'utente controlla e salva */

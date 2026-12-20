@@ -276,3 +276,94 @@ export async function analizzaCorpo(cv) {
   const r = x => Math.round(x / Math.max(s, f) * 100);
   return { forma, spalle: r(s), vita: r(v), fianchi: r(f) };
 }
+
+
+/* ======================= Fase 3: scansione video dell'armadio =======================
+   Si riprende un capo alla volta (2-3 secondi ciascuno). Dal video si prendono 2 immagini al secondo:
+   quando l'inquadratura resta ferma su una cosa per almeno 1 secondo, quello è un capo.
+   Di ogni capo si sceglie l'immagine più nitida e la si analizza come una foto normale. Il video non si salva. */
+function firma(cv) {
+  const s = document.createElement("canvas"); s.width = s.height = 24;
+  const c = s.getContext("2d", { willReadFrequently: true }); c.drawImage(cv, 0, 0, 24, 24);
+  return c.getImageData(0, 0, 24, 24).data;
+}
+function distanza(a, b) {
+  let t = 0, n = 0;
+  for (let i = 0; i < a.length; i += 4) { t += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); n += 3; }
+  return t / n / 255;
+}
+function nitidezza(cv) {
+  const w = 160, h = Math.max(1, Math.round(cv.height * 160 / cv.width));
+  const s = document.createElement("canvas"); s.width = w; s.height = h;
+  const c = s.getContext("2d", { willReadFrequently: true }); c.drawImage(cv, 0, 0, w, h);
+  const d = c.getImageData(0, 0, w, h).data, g = new Float32Array(w * h);
+  for (let i = 0; i < g.length; i++) g[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+  let m = 0, q = 0, n = 0;
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w];
+    m += l; q += l * l; n++;
+  }
+  m /= n; return q / n - m * m;
+}
+function aspetta(el, ev, ms) {
+  return new Promise((ok, ko) => {
+    const t = setTimeout(() => ko(new Error("tempo scaduto: " + ev)), ms);
+    el.addEventListener(ev, function f() { clearTimeout(t); el.removeEventListener(ev, f); ok(); });
+  });
+}
+/** Immagini dal video, una ogni `passo` secondi (al massimo `max`), lato lungo 640 px. */
+async function fotogrammi(file, passo, max, avanti) {
+  const url = URL.createObjectURL(file), v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = url;
+  try {
+    await aspetta(v, "loadeddata", 20000);
+    let durata = v.duration;
+    if (!isFinite(durata)) { v.currentTime = 1e6; await aspetta(v, "seeked", 10000); durata = v.currentTime; }   // alcuni video non dicono la durata
+    if (!durata || !isFinite(durata)) throw new Error("durata");
+    const n = Math.min(max, Math.max(1, Math.floor(durata / passo))), out = [];
+    const k = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight));
+    for (let i = 0; i < n; i++) {
+      v.currentTime = Math.min(durata - 0.05, i * durata / n + 0.05); await aspetta(v, "seeked", 10000);
+      const cv = document.createElement("canvas"); cv.width = Math.round(v.videoWidth * k); cv.height = Math.round(v.videoHeight * k);
+      cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height); out.push({ cv, t: v.currentTime });
+      avanti && avanti("leggo", (i + 1) / n);
+    }
+    return { immagini: out, durata };
+  } finally { URL.revokeObjectURL(url); v.removeAttribute("src"); v.load(); }
+}
+/**
+ * Scansiona il video dell'armadio. Restituisce { capi: [risultato di analizza() + t (secondo del video)], durata }
+ * oppure { errore: "video" | "corto" | "nessuno" }.
+ */
+export async function scansionaVideo(file, avanti) {
+  let f;
+  try { f = await fotogrammi(file, 0.5, 120, avanti); } catch (e) { return { errore: "video" }; }
+  if (f.durata < 1.5) return { errore: "corto" };
+  // 1) gruppi di immagini consecutive quasi uguali = l'inquadratura è ferma su una cosa
+  const gruppi = [];
+  let prima = null;
+  for (const im of f.immagini) {
+    im.firma = firma(im.cv);
+    const g = gruppi[gruppi.length - 1];
+    if (g && prima && distanza(prima, im.firma) < 0.05) g.im.push(im); else gruppi.push({ firma: im.firma, im: [im] });
+    prima = im.firma;
+  }
+  // 2) un capo = un'inquadratura ferma per almeno 1 secondo; se si torna su un capo già visto, non lo si conta due volte
+  const scelti = [];
+  for (const g of gruppi) {
+    if (g.im.length < 2) continue;
+    if (scelti.some(s => distanza(s.firma, g.firma) < 0.035)) continue;
+    let migliore = null, top = -1;
+    for (const im of g.im) { const n = nitidezza(im.cv); if (n > top) { top = n; migliore = im; } }
+    scelti.push({ firma: g.firma, im: migliore });
+  }
+  if (!scelti.length) return { errore: "nessuno" };
+  // 3) ogni capo si analizza come una foto: scontorno, colore, categoria
+  const capi = [];
+  for (let i = 0; i < scelti.length; i++) {
+    avanti && avanti("analizzo", (i + 1) / scelti.length);
+    const r = await analizza(scelti[i].im.cv);
+    r.t = scelti[i].im.t; capi.push(r);
+  }
+  return { capi, durata: f.durata };
+}
