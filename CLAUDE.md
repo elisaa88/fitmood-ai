@@ -11,8 +11,12 @@
 - Vincolo: **nessun servizio a pagamento**. L'AI gira nel browser del telefono (modelli open source scaricati dal sito),
   gli outfit nascono da regole di stile. Niente prova virtuale realistica: al suo posto un collage.
 - Privacy: foto e misure sono dati personali delicati. Vanno analizzate sul telefono, mai condivise; "cancella tutto" sempre disponibile.
-- Sito su GitHub Pages (cartella `sito/`). Dalla Fase 2: dati e accessi su Supabase (piano gratuito), come la Biblioteca.
-- Fasi: 1 prototipo (fatto, dati di esempio) · 2 guardaroba + outfit · 3 video, silhouette, armocromia · 4 prova virtuale (collage), shopping, tendenze · 5 abbonamenti, social, partner.
+- Sito su GitHub Pages (cartella `sito/`). I capi e le foto sono salvati SOLO sul telefono (IndexedDB): niente account per ora.
+  Account e salvataggio online (Supabase, piano gratuito) si aggiungono dopo, se servono.
+- AI nel telefono: MediaPipe (Apache 2.0) in `sito/ai/` (libreria, wasm e due modelli, ~25 MB scaricati alla prima foto):
+  `scontorno.tflite` (toglie lo sfondo partendo dal centro), `classificatore.tflite` (suggerisce la categoria, solo se è sicuro).
+  Il colore principale si calcola sui pixel del capo. Codice in `sito/ai.js`; l'app è `sito/app.js`.
+- Fasi: 1 prototipo (fatto) · 2 guardaroba con foto + outfit (fatto: foto, scontorno, colore, categoria, outfit con i propri capi) · 3 video, silhouette, armocromia · 4 prova virtuale (collage), shopping, tendenze · 5 abbonamenti, social, partner.
 - Stile: minimal, elegante, premium, prima il telefono. Colori #181818 #F7F4EE #D9C3A8 #A3AA97 #FFFFFF.
   Caratteri Fraunces (titoli) e Manrope (testo) salvati nel sito, niente Google Fonts.
 
