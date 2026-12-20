@@ -367,3 +367,69 @@ export async function scansionaVideo(file, avanti) {
   }
   return { capi, durata: f.durata };
 }
+
+
+/* ======================= Il look di oggi: foto di sé vestita → capi separati =======================
+   La foto si analizza qui e poi si butta. Si tengono solo i ritagli dei vestiti (senza la persona). */
+const VESTITI = 4, ALTRO = 5;
+async function ritaglio(dati, w, h, dentro) {
+  let n = 0, x0 = w, y0 = h, x1 = 0, y1 = 0;
+  const out = new ImageData(w, h), px = [];
+  const passo = Math.max(1, Math.floor(Math.sqrt(w * h / 6000)));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x; if (!dentro(x, y, i)) continue;
+    n++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    for (let k = 0; k < 3; k++) out.data[i * 4 + k] = dati.data[i * 4 + k];
+    out.data[i * 4 + 3] = 255;
+    if (x % passo === 0 && y % passo === 0) px.push([dati.data[i * 4], dati.data[i * 4 + 1], dati.data[i * 4 + 2]]);
+  }
+  if (n < w * h * 0.012) return null;
+  const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h; tmp.getContext("2d").putImageData(out, 0, 0);
+  const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.05);
+  x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(w - 1, x1 + pad); y1 = Math.min(h - 1, y1 + pad);
+  const r = document.createElement("canvas"); r.width = x1 - x0 + 1; r.height = y1 - y0 + 1;
+  r.getContext("2d").drawImage(tmp, x0, y0, r.width, r.height, 0, 0, r.width, r.height);
+  const c = colorePrincipale(px) || [128, 128, 128];
+  return { foto: await new Promise(ok => r.toBlob(ok, "image/png")), hex: hex(c[0], c[1], c[2]), colore: nomeColore(c[0], c[1], c[2]) };
+}
+/**
+ * Divide la foto di una persona vestita nei suoi capi: sopra, sotto, scarpe.
+ * Restituisce { capi: [{ foto, hex, colore, categoria }] } oppure { errore: "persona" | "intera" | "vestiti" }.
+ */
+export async function analizzaLook(cv) {
+  if (!corpo) corpo = wasm().then(fs => PoseLandmarker.createFromOptions(fs, { ...opz("corpo.task"), numPoses: 1 })).catch(e => { corpo = null; throw e; });
+  const [seg, pl] = await Promise.all([segPersona(), corpo]);
+  const w = cv.width, h = cv.height, dati = cv.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h);
+  const p = pl.detect(cv).landmarks[0];
+  if (!p) return { errore: "persona" };
+  const vis = i => p[i] && (p[i].visibility == null || p[i].visibility > 0.5) && p[i].y > 0 && p[i].y < 1;
+  if (![11, 12, 23, 24].every(vis)) return { errore: "intera" };
+  if (!(vis(25) || vis(26))) return { errore: "intera" };          // servono almeno le ginocchia, sennò i fianchi sono "indovinati"
+  const m = mascheraPersona(seg, cv);
+  const spY = (p[11].y + p[12].y) / 2 * h, fiY = (p[23].y + p[24].y) / 2 * h, busto = fiY - spY;
+  const taglio = fiY - busto * 0.12;                                   // tra vita e fianchi: qui finisce il sopra
+  const caviglie = [27, 28].filter(vis), piedi = [29, 30, 31, 32].filter(vis);
+  const scarpeY = caviglie.length ? Math.min(...caviglie.map(i => p[i].y * h)) - h * 0.015 : h;
+  const xs = [27, 28, 29, 30, 31, 32].filter(vis).map(i => p[i].x * w);
+  const sx0 = xs.length ? Math.min(...xs) - w * 0.08 : 0, sx1 = xs.length ? Math.max(...xs) + w * 0.08 : w;
+  const vestito = i => m[i] === VESTITI;
+  const capi = [];
+  const sopra = await ritaglio(dati, w, h, (x, y, i) => y < taglio && vestito(i));
+  if (sopra) capi.push({ ...sopra, categoria: "top" });
+  const sotto = await ritaglio(dati, w, h, (x, y, i) => y >= taglio && y < scarpeY && vestito(i));
+  if (sotto) {
+    // gonna o pantaloni: all'altezza delle ginocchia, in mezzo alle gambe c'è stoffa (gonna) o no (pantaloni)?
+    let cat = "pantaloni";
+    if (vis(25) && vis(26)) {
+      const gy = Math.round((p[25].y + p[26].y) / 2 * h), gx = Math.round((p[25].x + p[26].x) / 2 * w);
+      if (gy < h && vestito(gy * w + gx)) cat = "gonne";
+    }
+    capi.push({ ...sotto, categoria: cat });
+  }
+  if (caviglie.length && piedi.length) {
+    const scarpe = await ritaglio(dati, w, h, (x, y, i) => y >= scarpeY && x >= sx0 && x <= sx1 && (m[i] === VESTITI || m[i] === ALTRO));
+    if (scarpe) capi.push({ ...scarpe, categoria: "scarpe" });
+  }
+  if (!capi.length) return { errore: "vestiti" };
+  return { capi };
+}

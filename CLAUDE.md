@@ -17,6 +17,8 @@
   `scontorno.tflite` (toglie lo sfondo partendo dal centro), `classificatore.tflite` (suggerisce la categoria, solo se è sicuro).
   Fase 3: `persona.tflite` (pelle/capelli), `viso.task` (occhi), `corpo.task` (spalle/fianchi). Le foto di sé si analizzano e si buttano:
   si salvano solo i risultati in localStorage (`fitmood.profilo`), cancellati da "cancella tutto".
+  Look di oggi: foto intera vestita → l'app separa sopra/sotto/scarpe (persona.tflite + corpo.task), riconosce i capi già
+  nell'armadio (stesso tipo, colore simile) e aggiunge solo i nuovi; diario dei look in localStorage (`fitmood.look`).
   Il colore principale si calcola sui pixel del capo. Codice in `sito/ai.js`; l'app è `sito/app.js`.
 - Meteo vero: Open-Meteo (gratuito, senza chiave, dati CC BY 4.0, citare "Open-Meteo.com"). Si invia solo città/coordinate.
   Città predefinita Salerno, scelta dall'utente (ricerca o posizione) salvata nel telefono. ATTENZIONE: il piano gratuito
