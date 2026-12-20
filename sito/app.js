@@ -62,7 +62,7 @@
   var CATEGORIE = [["", "Tutto"], ["top", "Top"], ["pantaloni", "Pantaloni"], ["gonne", "Gonne"], ["abiti", "Abiti"], ["capispalla", "Capispalla"], ["scarpe", "Scarpe"], ["accessori", "Accessori"]];
   var OCCASIONI = ["lavoro", "tempo libero", "serata", "cerimonia", "sport"];
   var STILI = ["classico", "casual", "minimal", "romantico", "sportivo"];
-  var METEO = { citta: "Milano", gradi: 12, cielo: "Nuvoloso", icona: "☁️" };
+  var METEO = { citta: "Salerno", gradi: 14, cielo: "Poco nuvoloso", icona: "⛅" };
 
   /* ---------- disegni dei capi (SVG) ---------- */
   var FORME = {
