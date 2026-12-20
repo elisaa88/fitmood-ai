@@ -54,8 +54,8 @@
   /* i capi dell'utente (salvati SOLO sul telefono); finché non ce ne sono, si vedono gli esempi */
   var MIEI = [];
   function armadio() { return MIEI.length ? MIEI : ESEMPI; }
-  var FORMA_CAT = { top: "tshirt", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa" };
-  var SINGOLARE = { top: "Top", pantaloni: "Pantaloni", gonne: "Gonna", abiti: "Abito", capispalla: "Capospalla", scarpe: "Scarpe", accessori: "Accessorio" };
+  var FORMA_CAT = { top: "tshirt", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa", casa: "cappotto" };
+  var SINGOLARE = { top: "Top", pantaloni: "Pantaloni", gonne: "Gonna", abiti: "Abito", capispalla: "Capospalla", scarpe: "Scarpe", accessori: "Accessorio", casa: "Capo da casa" };
   /* tipi di capo: ognuno appartiene a una categoria (quella che usano gli outfit) e ha un disegno */
   var TIPI = [
     ["maglietta", "T-shirt", "top", "tshirt"], ["camicia", "Camicia", "top", "camicia"], ["camicetta", "Camicetta", "top", "camicia"],
@@ -68,13 +68,14 @@
     ["scarpe", "Scarpe", "scarpe", "scarpe"], ["sneakers", "Sneakers", "scarpe", "scarpe"], ["decollete", "Décolleté", "scarpe", "tacco"],
     ["stivali", "Stivali", "scarpe", "scarpe"], ["sandali", "Sandali", "scarpe", "scarpe"], ["mocassini", "Mocassini", "scarpe", "scarpe"],
     ["borsa", "Borsa", "accessori", "borsa"], ["sciarpa", "Sciarpa", "accessori", "foulard"], ["foulard", "Foulard", "accessori", "foulard"],
-    ["cintura", "Cintura", "accessori", "borsa"], ["cappello", "Cappello", "accessori", "borsa"]
+    ["cintura", "Cintura", "accessori", "borsa"], ["cappello", "Cappello", "accessori", "borsa"],
+    ["pigiama", "Pigiama", "casa", "camicia"], ["vestaglia", "Vestaglia", "casa", "cappotto"]
   ];
   var TIPO = {}; TIPI.forEach(function (t) { TIPO[t[0]] = { nome: t[1], cat: t[2], forma: t[3] }; });
-  var TIPO_BASE = { top: "top", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa" };
+  var TIPO_BASE = { top: "top", pantaloni: "pantaloni", gonne: "gonna", abiti: "abito", capispalla: "giacca", scarpe: "scarpe", accessori: "borsa", casa: "pigiama" };
   /* "Camicia rossa", "Pantaloni neri": il colore si accorda con il capo */
   var GENERE = { maglietta: "f", camicia: "f", camicetta: "f", felpa: "f", canotta: "f", gonna: "f", tuta: "f", giacca: "f", borsa: "f", sciarpa: "f", cintura: "f",
-    jeans: "mp", pantaloni: "mp", shorts: "mp", leggings: "mp", stivali: "mp", sandali: "mp", mocassini: "mp",
+    jeans: "mp", pantaloni: "mp", shorts: "mp", leggings: "mp", stivali: "mp", sandali: "mp", mocassini: "mp", vestaglia: "f",
     scarpe: "fp", sneakers: "fp", decollete: "fp" };
   var GENERE_CAT = { pantaloni: "mp", gonne: "f", scarpe: "fp" };
   function accorda(colore, g) {
@@ -99,7 +100,7 @@
     }).join("");
   }
   var OCC_BASE = { top: ["tempo libero", "lavoro"], pantaloni: ["tempo libero", "lavoro"], gonne: ["tempo libero", "lavoro", "serata"], abiti: ["serata", "cerimonia"],
-    capispalla: ["lavoro", "tempo libero", "serata"], scarpe: ["tempo libero", "lavoro"], accessori: ["lavoro", "tempo libero", "serata"] };
+    capispalla: ["lavoro", "tempo libero", "serata"], scarpe: ["tempo libero", "lavoro"], accessori: ["lavoro", "tempo libero", "serata"], casa: ["casa"] };
 
   /* ---------- archivio sul telefono (IndexedDB) ---------- */
   var db = null;
@@ -125,7 +126,7 @@
       .catch(function () { MIEI = []; });
   }
 
-  var CATEGORIE = [["", "Tutto"], ["top", "Top"], ["pantaloni", "Pantaloni"], ["gonne", "Gonne"], ["abiti", "Abiti"], ["capispalla", "Capispalla"], ["scarpe", "Scarpe"], ["accessori", "Accessori"]];
+  var CATEGORIE = [["", "Tutto"], ["top", "Top"], ["pantaloni", "Pantaloni"], ["gonne", "Gonne"], ["abiti", "Abiti"], ["capispalla", "Capispalla"], ["scarpe", "Scarpe"], ["accessori", "Accessori"], ["casa", "Casa e notte"]];
   var OCCASIONI = ["lavoro", "tempo libero", "serata", "cerimonia", "sport"];
   var STILI = ["classico", "casual", "minimal", "romantico", "sportivo"];
   /* ---------- meteo vero: Open-Meteo (gratuito, senza registrazione; dati CC BY 4.0).
