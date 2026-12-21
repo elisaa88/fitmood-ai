@@ -117,4 +117,4 @@ Stati: **superata** (tutte le prove automatiche che lo coprono passano) · **fal
   - **B73** (AC-16.4): dopo "Cancella tutti i miei dati" il Diario mostra ancora "Outfit che hai salvato ♥": i preferiti restano in memoria finché non si ricarica la pagina, e il prossimo "♡ Salva" li riscrive nel telefono.
   - **B79** (AC-16.2): una copia di sicurezza con codice HTML nel nome del colore viene eseguita sulla pagina Oggi (il colore non viene controllato al ripristino e non viene "pulito" nel perché dell'outfit).
   - **B86** (AC-02.8): se l'AI non si scarica, la foto del capo si salva a 900 px di lato lungo invece di 640. Da decidere: si corregge l'app o il requisito.
-- Nota per Giovanna: AC-16.4 dice "Fatto: i tuoi dati sono stati cancellati.", l'app scrive "Fatto: tutti i tuoi dati sono stati cancellati da questo telefono." (stesso senso: la prova controlla il testo dell'app). AC-17.1 dice "Oggi", ma il pulsante "Prova virtuale" è in Outfit → Crea.
+- Allineati al comportamento dell'app (21/12): AC-16.4 ora riporta il messaggio reale e l'elenco completo dei dati cancellati; AC-17.1 indica che il pulsante "Prova virtuale" è in Outfit → Crea.

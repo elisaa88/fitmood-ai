@@ -133,11 +133,11 @@ L'app si presenta e fa capire subito cosa offre, anche senza capi propri.
 - **AC-16.1** Selfie, foto intere per la silhouette e foto del look non vengono mai salvate né inviate: si salvano solo i risultati (stagione, colori, misure relative, ritagli dei vestiti).
 - **AC-16.2** Capi, foto dei capi, profilo, diario e città restano solo sul telefono; nessuna foto lascia il dispositivo (le sole richieste esterne sono meteo/ricerca città e i file del sito/modelli).
 - **AC-16.3** Profilo mostra la nota privacy "I tuoi dati sono tuoi".
-- **AC-16.4** "Cancella tutti i miei dati" chiede conferma; confermando, cancella tutti i miei capi con le foto, il profilo (armocromia e silhouette) e il diario dei look, e mostra "Fatto: i tuoi dati sono stati cancellati." Annullando non cambia nulla.
+- **AC-16.4** "Cancella tutti i miei dati" chiede conferma; confermando, cancella dal telefono tutti i miei capi con le foto, il profilo (armocromia, silhouette e misure), il diario dei look, i preferiti, la città e il meteo salvati, e mostra "Fatto: tutti i tuoi dati sono stati cancellati da questo telefono." Annullando non cambia nulla.
 - **AC-16.5** Dopo la cancellazione l'armadio torna ai capi d'esempio e la palette torna quella d'esempio.
 
 ## BR-17 [FUTURO – fase 4] Prova virtuale (collage)
-- **AC-17.1** Oggi: il pulsante "Prova virtuale · Fase 4" mostra solo l'avviso "La prova virtuale arriva nella Fase 4".
+- **AC-17.1** Outfit → Crea: il pulsante "Prova virtuale · Fase 4" mostra solo l'avviso "La prova virtuale arriva nella Fase 4: per ora è un collage."
 - **AC-17.2** [FUTURO] L'outfit viene mostrato come collage dei capi accostati (sopra, sotto, scarpe), salvabile come immagine sul telefono.
 
 ## BR-18 [FUTURO – fase 4] Shopping intelligente
