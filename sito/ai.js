@@ -1,7 +1,8 @@
 /* FitMood AI – analisi delle foto DENTRO il telefono (nessuna foto lascia il dispositivo).
-   Usa MediaPipe (Google, licenza Apache 2.0) con due modelli salvati nel sito:
+   Usa MediaPipe (Google, licenza Apache 2.0) con cinque modelli salvati nel sito (sito/ai/):
    - scontorno.tflite: separa il capo dallo sfondo partendo dal centro della foto;
-   - classificatore.tflite: riconosce oggetti (1000 categorie, tra cui molti capi) per suggerire la categoria.
+   - classificatore.tflite: riconosce oggetti (1000 categorie, tra cui molti capi) per suggerire la categoria;
+   - persona.tflite, viso.task, corpo.task: armocromia, silhouette e look di oggi (foto analizzate e buttate).
    Il colore principale si calcola sui pixel del capo, senza AI. */
 import { FilesetResolver, ImageClassifier, InteractiveSegmenter, ImageSegmenter, FaceLandmarker, PoseLandmarker } from "./ai/vision_bundle.mjs";
 
@@ -327,7 +328,6 @@ function aspetta(el, ev, ms) {
     el.addEventListener(ev, bene); el.addEventListener("error", male);
   });
 }
-/** Immagini dal video, una ogni `passo` secondi (al massimo `max`), lato lungo 640 px. */
 /**
  * Scansiona il video dell'armadio. Restituisce { capi: [risultato di analizza() + t (secondo del video)], durata }
  * oppure { errore: "video" | "corto" | "nessuno" | "annullato" }.

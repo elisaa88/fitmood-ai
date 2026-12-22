@@ -3,6 +3,36 @@
 *Donato (architetto), 20 dicembre 2026. Codice letto: `sito/app.js` (861 righe), `sito/ai.js` (435 righe), `sito/index.html`,
 `.github/workflows/sito.yml`. Le righe citate sono quelle di oggi. Nessuna modifica fatta al sito: qui ci sono solo le correzioni proposte.*
 
+> **Stato al 22/12/2026 (ricontrollato sul codice)**: tutti i 15 punti e i due "fuori classifica" sono stati **corretti il
+> 20/12/2026** (commit "Correzioni della revisione di Donato…"). Il testo qui sotto è la **fotografia del 20/12**: i numeri di
+> riga si riferiscono al codice di allora e **non valgono più** (oggi `app.js` ha ~1070 righe e `ai.js` ~450).
+> Restano aperti solo i punti di privacy 3, 4 e 5 della sezione 2 come avvisi (vedi la tabella).
+
+| Punto | Stato oggi | Dove si vede nel codice di oggi |
+|---|---|---|
+| 1 Armadio che sparisce, nessun backup | ✅ corretto | `proteggiDati()` (storage persistente), invito "schermata Home", copia di sicurezza in Profilo (ADR-07) |
+| 2 Video e memoria | ✅ corretto | `scansionaVideo` in `ai.js`: lavora in fila, butta le immagini (`cv.width = 0`) |
+| 3 "Cancella tutto" incompleto | ✅ corretto | `cancellaTutto()`: tutte le chiavi `fitmood.*` + `indexedDB.deleteDatabase("fitmood")` |
+| 4 Testo senza protezione (XSS) | ✅ corretto | `esc(c.nome)` nel disegno; `normalizza()` accetta solo nomi di colore veri |
+| 5 Foto tenute in memoria | ✅ corretto | `foglio()` con `_pulizia` + `revokeObjectURL` alla chiusura |
+| 6 Modelli sempre caricati | ✅ corretto | `liberaProfilo()` chiude persona, viso, corpo dopo l'uso |
+| 7 Errori sbagliati, niente tempo massimo | ✅ corretto | `erroreSalva()`, `erroreAnalisi()`, `scrivi()` restituisce vero/falso, `conTempo()` 90/120 s |
+| 8 File vecchi e nuovi mescolati | ✅ corretto | `ai.js?v=` letto dalla versione di `app.js` (ADR-09) |
+| 9 Outfit lenti con armadio grande | ✅ corretto | massimo 8 capi per gruppo + memoria `MEMO` |
+| 10 Doppio tocco su "Togli" | ✅ corretto | pulsante disabilitato, `if (i >= 0)` prima di `splice` |
+| 11 Dati vecchi → schermata bianca | ✅ corretto | `normalizza()` in `caricaMiei`, controlli su stagione/forma, `try/catch` in `mostra()` |
+| 12 Foto originale con GPS | ✅ corretto | `riduciFoto()` in `app.js` (640 px, senza metadati) |
+| 13 Analisi dopo la chiusura | ✅ corretto | `OCCUPATA` (una analisi alla volta), scansione annullata se il foglio si chiude |
+| 14 File grandi o illeggibili | ✅ corretto | `resizeWidth` in `caricaImmagine`, `aspetta()` ascolta anche `error` |
+| 15 Ricerca città mescolata | ✅ corretto | contatore `ultima` in `sceltaCitta()` |
+| Fuori classifica: ♡ Salva, misure | ✅ corretto | preferiti in `fitmood.preferiti`, misure in `fitmood.profilo` |
+| Privacy 3-4: persone nelle foto dei capi, pezzi di corpo nel look | ⚠️ mitigato | avviso nell'informativa ("controlla che non ci siano persone"); l'utente vede l'anteprima |
+| Privacy 5: informativa | ⚠️ in parte | testo nell'app (Profilo → "Leggi l'informativa privacy"), da far rivedere prima dell'apertura al pubblico |
+
+Nuove funzioni dopo la revisione (da guardare alla prossima revisione): **✏️ Modifica capo** (21/12, ADR-10).
+
+---
+
 Gravità: **alta** = si possono perdere dati o la pagina si blocca per molti utenti · **media** = errore reale ma in casi
 specifici · **bassa** = fastidio o rischio futuro.
 

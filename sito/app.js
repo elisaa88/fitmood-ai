@@ -1,4 +1,5 @@
-/* FitMood AI – prototipo (Fase 1): schermate navigabili con dati di esempio, nessun servizio esterno. */
+/* FitMood AI – l'app (fasi 1-3): armadio con foto e video, outfit, meteo (Open-Meteo), valigia, profilo, privacy.
+   Tutto resta sul telefono; l'AI è in ai.js. Mappa delle sezioni: docs/architettura/architettura.md */
 (function () {
   "use strict";
 

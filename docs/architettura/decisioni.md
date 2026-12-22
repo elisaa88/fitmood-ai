@@ -1,6 +1,6 @@
 # FitMood AI – Registro delle decisioni (ADR)
 
-*Donato (architetto), dicembre 2026. Ogni decisione: perché è nata (contesto), cosa abbiamo scelto, cosa abbiamo scartato e cosa comporta.
+*Donato (architetto), dicembre 2026, aggiornato il 22/12/2026. Ogni decisione: perché è nata (contesto), cosa abbiamo scelto, cosa abbiamo scartato e cosa comporta.
 Se una decisione cambia, non si cancella: se ne aggiunge una nuova che la sostituisce.*
 
 ---
@@ -27,6 +27,8 @@ Se una decisione cambia, non si cancella: se ne aggiunge una nuova che la sostit
 - **Conseguenze**: ✅ privacy massima, zero costi, nessuna registrazione. ⚠️ niente backup: cambio telefono o pulizia del
   browser = armadio perso; su iPhone Safari può cancellare i dati dopo 7 giorni di non uso. Mitigazioni proposte: chiedere lo
   spazio "persistente", invito ad aggiungere l'app alla Home, esporta/importa su file. Backup online (Supabase) in fase 5.
+- **Aggiornamento 20/12/2026**: le tre mitigazioni sono state fatte (vedi ADR-07). Le chiavi in localStorage oggi sono
+  `fitmood.citta`, `fitmood.meteo`, `fitmood.profilo` (anche misure), `fitmood.look`, `fitmood.preferiti`.
 
 ## ADR-03 · Prova virtuale = collage dei capi, non simulazione realistica
 - **Stato**: accettata.
@@ -50,6 +52,8 @@ Se una decisione cambia, non si cancella: se ne aggiunge una nuova che la sostit
 - **Conseguenze**: ✅ versione bloccata e stabile, nessuna chiamata esterna, licenza Apache 2.0 (va conservato
   `LICENSE-mediapipe.txt`). ⚠️ gli aggiornamenti sono manuali; il sito pesa ~58 MB su GitHub (sotto i limiti); quando si
   aggiorna un modello conviene cambiargli nome per evitare file vecchi nella cache dei telefoni.
+- **Aggiornamento 20/12/2026**: tempo massimo al caricamento (90 s motore, 120 s modelli dei capi) e chiusura dei modelli
+  del profilo dopo l'uso (`liberaProfilo()`).
 
 ## ADR-05 · Video dell'armadio: "un capo alla volta"
 - **Stato**: accettata.
@@ -62,6 +66,8 @@ Se una decisione cambia, non si cancella: se ne aggiunge una nuova che la sostit
   errori); inviare il video a un servizio (costo e privacy).
 - **Conseguenze**: ✅ funziona con i modelli che abbiamo, risultati controllabili. ⚠️ chiede disciplina all'utente; video
   lunghi pesano sulla memoria del telefono (vedi revisione, punto 2); massimo consigliato 1 minuto.
+- **Aggiornamento 20/12/2026**: la scansione lavora "in fila" (in memoria solo l'immagine più nitida di ogni inquadratura,
+  massimo 120 immagini lette) e si ferma se l'utente chiude il foglio. Il punto 2 della revisione è risolto.
 
 ## ADR-06 · Categorie + tipi di capo
 - **Stato**: accettata.
@@ -76,3 +82,49 @@ Se una decisione cambia, non si cancella: se ne aggiunge una nuova che la sostit
 - **Conseguenze**: ✅ nuovi tipi si aggiungono con una riga, senza toccare le regole. ⚠️ i capi salvati prima dei tipi non
   hanno il campo `tipo`: l'app li mostra con il nome della categoria (gestito); se in futuro si rinomina una categoria o un
   tipo, serve una piccola "migrazione" dei dati salvati.
+
+
+## ADR-07 · Copia di sicurezza su file, non backup online
+- **Stato**: accettata (20 dicembre 2026). Completa ADR-02.
+- **Contesto**: con i dati solo nel telefono, un cambio di telefono o la pulizia del browser fanno perdere l'armadio
+  (revisione, punto 1). Un backup online vorrebbe dire account e dati personali su un server.
+- **Decisione**: in Profilo "⬇️ Scarica copia" crea un file JSON (`fitmood-armadio-AAAA-MM-GG.json`) con capi e foto (in
+  base64), profilo, diario e preferiti; "⬆️ Ripristina" lo rilegge e aggiunge solo i capi che mancano. In più: spazio
+  "persistente" chiesto al primo capo salvato e invito, su iPhone, ad aggiungere l'app alla schermata Home.
+- **Alternative scartate**: backup su Supabase subito (account e privacy da gestire); nessun backup (rischio di perdere tutto).
+- **Conseguenze**: ✅ zero costi, il file resta all'utente. ⚠️ va ricordato di farlo; il file contiene dati personali e
+  le foto dei capi: è l'utente a custodirlo. Il formato ha `versione: 1`: se cambia, il ripristino dovrà convertire.
+
+## ADR-08 · Prove automatiche BDD (Gherkin + Cucumber + Playwright) e pipeline su GitHub Actions
+- **Stato**: accettata (20 dicembre 2026).
+- **Contesto**: l'utente è una tester di mestiere e vuole capire e leggere le prove; servono prove ripetibili, gratis, che
+  girino da sole a ogni modifica e una pagina dei risultati leggibile da telefono.
+- **Decisione**: scenari in **Gherkin** (parole chiave in inglese, frasi in italiano, un solo When) in `tester/features/`,
+  eseguiti da **Cucumber-JS** con **Playwright** (Chromium 390 × 844). Meteo finto, internet bloccato, AI vera.
+  Pipeline `.github/workflows/sito.yml` in 4 lavori: prove → dashboard → pubblica → semaforo. Analisi d'impatto
+  (`tester/impatto.js` + `tester/batterie.json`) per far girare solo le batterie toccate, più 8 prove @fumo; giro completo
+  ogni notte e a mano. Dashboard statica pubblicata insieme al sito in `/prove/`, con storico 7 giorni.
+- **Alternative scartate**: solo prove a mano (lente, non ripetibili); servizi di test in cloud a pagamento; Selenium/Java
+  (più pesante da installare e da leggere); bloccare la pubblicazione se una prova fallisce (l'utente perderebbe il sito
+  aggiornato: si è scelto di pubblicare comunque e accendere il semaforo rosso).
+- **Conseguenze**: ✅ gratis (repository pubblico), leggibile da chi non programma, tracciabilità @AC ↔ requisiti.
+  ⚠️ le prove con foto/video veri restano @manuale; un giro completo dura alcuni minuti; ogni nuova funzione richiede di
+  aggiornare `batterie.json` se nasce una nuova sezione di `app.js`. Le prove si scrivono e si lanciano solo su richiesta
+  dell'utente (consumano token).
+
+## ADR-09 · Versione nei file al posto della cache "a caso"
+- **Stato**: accettata (20 dicembre 2026). Nasce dal punto 8 della revisione.
+- **Decisione**: la pipeline mette il commit al posto di `__V__` in `index.html` (`app.js?v=…`); `app.js` legge la propria
+  versione e carica `ai.js?v=…`. I modelli in `sito/ai/` non hanno versione: se cambiano, cambia il nome del file.
+- **Conseguenze**: ✅ il telefono non mescola file vecchi e nuovi. ⚠️ in locale (`tester/server.js`) `__V__` resta così e
+  l'app lo ignora: è normale.
+
+## ADR-10 · "Modifica capo" riusa la scheda del nuovo capo
+- **Stato**: accettata (21 dicembre 2026).
+- **Contesto**: un capo salvato con categoria, colore o nome sbagliati si poteva solo togliere e rifare.
+- **Decisione**: nel dettaglio di un capo proprio c'è **✏️ Modifica**, che riapre la stessa scheda (`schedaCapo(null, capo)`)
+  già compilata, intitolata "Modifica capo", con "Salva le modifiche". Si salva con lo **stesso id**, la stessa foto e la
+  stessa data di creazione; gli outfit si ricalcolano (`MODIFICHE++`). I capi d'esempio non si modificano.
+- **Alternative scartate**: una scheda di modifica separata (doppio codice da mantenere e da provare).
+- **Conseguenze**: ✅ una sola scheda, stesse regole (nome accordato, campi obbligatori). ⚠️ la foto non si può cambiare
+  dalla modifica; mancano ancora le prove automatiche e i criteri di accettazione in `docs/requisiti.md`.
